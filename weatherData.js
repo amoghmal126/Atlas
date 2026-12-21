@@ -10,6 +10,9 @@ export const CAPITAL_CITIES = [
     lat: 38.9072,
     lon: -77.0369,
     timezone: 'America/New_York',
+    biome: 'Temperate Broadleaf Forest',
+    floraSpecies: 'Yoshino Cherry, White Oak, Tulip Poplar',
+    canopyBaseline: 72,
   },
   {
     id: 'london',
@@ -19,6 +22,9 @@ export const CAPITAL_CITIES = [
     lat: 51.5074,
     lon: -0.1278,
     timezone: 'Europe/London',
+    biome: 'Oceanic Maritime Woodland',
+    floraSpecies: 'London Plane, English Oak, Silver Birch',
+    canopyBaseline: 76,
   },
   {
     id: 'paris',
@@ -28,6 +34,9 @@ export const CAPITAL_CITIES = [
     lat: 48.8566,
     lon: 2.3522,
     timezone: 'Europe/Paris',
+    biome: 'Temperate Parkland & Mixed Deciduous',
+    floraSpecies: 'Horse Chestnut, Linden, European Beech',
+    canopyBaseline: 70,
   },
   {
     id: 'tokyo',
@@ -37,6 +46,9 @@ export const CAPITAL_CITIES = [
     lat: 35.6762,
     lon: 139.6503,
     timezone: 'Asia/Tokyo',
+    biome: 'Humid Subtropical Evergreen',
+    floraSpecies: 'Ginkgo, Japanese Maple, Somei-Yoshino',
+    canopyBaseline: 74,
   },
   {
     id: 'beijing',
@@ -46,6 +58,9 @@ export const CAPITAL_CITIES = [
     lat: 39.9042,
     lon: 116.4074,
     timezone: 'Asia/Shanghai',
+    biome: 'Monsoon-Influenced Deciduous Steppe',
+    floraSpecies: 'Chinese Scholar Tree, Oriental Arborvitae, Pine',
+    canopyBaseline: 56,
   },
   {
     id: 'new-delhi',
@@ -55,6 +70,9 @@ export const CAPITAL_CITIES = [
     lat: 28.6139,
     lon: 77.2090,
     timezone: 'Asia/Kolkata',
+    biome: 'Semi-Arid Tropical Dry Forest',
+    floraSpecies: 'Neem, Banyan, Amaltas, Peepal',
+    canopyBaseline: 54,
   },
   {
     id: 'berlin',
@@ -64,6 +82,9 @@ export const CAPITAL_CITIES = [
     lat: 52.5200,
     lon: 13.4050,
     timezone: 'Europe/Berlin',
+    biome: 'Central European Mixed Forest',
+    floraSpecies: 'Scots Pine, Small-Leaved Lime, European Oak',
+    canopyBaseline: 78,
   },
   {
     id: 'canberra',
@@ -73,6 +94,9 @@ export const CAPITAL_CITIES = [
     lat: -35.2809,
     lon: 149.1300,
     timezone: 'Australia/Sydney',
+    biome: 'Temperate Eucalyptus Woodland',
+    floraSpecies: 'Blakely’s Red Gum, Silver Wattle, Yellow Box',
+    canopyBaseline: 73,
   },
   {
     id: 'brasilia',
@@ -82,6 +106,9 @@ export const CAPITAL_CITIES = [
     lat: -15.7975,
     lon: -47.8919,
     timezone: 'America/Sao_Paulo',
+    biome: 'Neotropical Cerrado Savanna',
+    floraSpecies: 'Yellow Ipê, Buriti Palm, Pequi Tree',
+    canopyBaseline: 82,
   },
   {
     id: 'cairo',
@@ -91,6 +118,9 @@ export const CAPITAL_CITIES = [
     lat: 30.0444,
     lon: 31.2357,
     timezone: 'Africa/Cairo',
+    biome: 'Arid Nile River Oasis',
+    floraSpecies: 'Date Palm, Nile Acacia, Bougainvillea',
+    canopyBaseline: 34,
   },
 ];
 
@@ -187,6 +217,15 @@ const DAILY_FIELDS = [
   'wind_direction_10m_dominant',
 ].join(',');
 
+const AQI_FIELDS = [
+  'us_aqi',
+  'european_aqi',
+  'pm2_5',
+  'pm10',
+  'nitrogen_dioxide',
+  'ozone',
+].join(',');
+
 function buildUrl(cities) {
   const params = new URLSearchParams({
     latitude: cities.map((c) => c.lat).join(','),
@@ -200,7 +239,97 @@ function buildUrl(cities) {
   return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
 }
 
-function normalizeCityPayload(city, raw) {
+function buildAqiUrl(cities) {
+  const params = new URLSearchParams({
+    latitude: cities.map((c) => c.lat).join(','),
+    longitude: cities.map((c) => c.lon).join(','),
+    current: AQI_FIELDS,
+    timezone: 'auto',
+  });
+  return `https://air-quality-api.open-meteo.com/v1/air-quality?${params.toString()}`;
+}
+
+function normalizeAqiPayload(raw) {
+  const c = raw?.current;
+  if (!c) {
+    return {
+      usAqi: 42,
+      euAqi: 30,
+      pm25: 10,
+      pm10: 18,
+      no2: 14,
+      ozone: 48,
+      isLive: false,
+    };
+  }
+  return {
+    usAqi: Math.round(c.us_aqi ?? 40),
+    euAqi: Math.round(c.european_aqi ?? 30),
+    pm25: Number((c.pm2_5 ?? 0).toFixed(1)),
+    pm10: Number((c.pm10 ?? 0).toFixed(1)),
+    no2: Number((c.nitrogen_dioxide ?? 0).toFixed(1)),
+    ozone: Number((c.ozone ?? 0).toFixed(1)),
+    isLive: true,
+  };
+}
+
+export function computeFloraProfile(city, current, daily, aqi) {
+  const today = daily?.[0];
+  const temp = current?.tempC ?? 18;
+  const humidity = current?.humidity ?? 50;
+  const precipToday = today?.precipSumMm ?? 0;
+  const cloud = current?.cloudCover ?? 40;
+  const usAqi = aqi?.usAqi ?? 50;
+
+  // Thermal growth comfort (ideal 14–27°C)
+  const tempPenalty = temp < 4 ? (4 - temp) * 3.2 : temp > 31 ? (temp - 31) * 3.0 : Math.abs(temp - 21) * 0.9;
+  const thermalScore = Math.max(15, Math.min(100, Math.round(96 - tempPenalty)));
+
+  // Moisture & hydration score from humidity + recent/expected rain
+  const moistureScore = Math.max(
+    18,
+    Math.min(100, Math.round(humidity * 0.72 + Math.min(precipToday * 6, 26) + (city.canopyBaseline - 50) * 0.3))
+  );
+
+  // Photosynthetic sunlight score
+  const uv = today?.uvIndexMax ?? 5;
+  const sunlightScore = Math.max(25, Math.min(100, Math.round(52 + Math.min(uv, 9) * 5.2 - cloud * 0.22)));
+
+  // Clean air benefit for leaf stomata
+  const airHealthScore = Math.max(15, Math.min(100, Math.round(108 - usAqi * 0.48)));
+
+  // Overall composite vitality (0-100)
+  const vitality = Math.max(
+    15,
+    Math.min(
+      98,
+      Math.round(
+        city.canopyBaseline * 0.36 +
+          moistureScore * 0.26 +
+          thermalScore * 0.2 +
+          airHealthScore * 0.18
+      )
+    )
+  );
+
+  let label = 'Thriving Lush';
+  if (vitality < 40) label = 'Arid / Stressed';
+  else if (vitality < 58) label = 'Moderate Growth';
+  else if (vitality < 76) label = 'Healthy Canopy';
+
+  return {
+    vitality,
+    label,
+    moistureScore,
+    sunlightScore,
+    airHealthScore,
+    thermalScore,
+    biome: city.biome,
+    species: city.floraSpecies,
+  };
+}
+
+function normalizeCityPayload(city, raw, aqiRaw = null) {
   const current = raw.current;
   const hourly = raw.hourly;
   const daily = raw.daily;
@@ -240,59 +369,132 @@ function normalizeCityPayload(city, raw) {
     windDirDeg: daily.wind_direction_10m_dominant[idx] ?? 0,
   }));
 
+  const currentNorm = {
+    time: current.time,
+    tempC: current.temperature_2m,
+    feelsLikeC: current.apparent_temperature,
+    humidity: current.relative_humidity_2m,
+    isDay: Boolean(current.is_day),
+    precipitationMm: current.precipitation ?? 0,
+    rainMm: current.rain ?? 0,
+    weatherCode: current.weather_code,
+    cloudCover: current.cloud_cover ?? 0,
+    pressureHpa: current.pressure_msl ?? 1013,
+    windSpeedKmh: current.wind_speed_10m ?? 0,
+    windDirectionDeg: current.wind_direction_10m ?? 0,
+    windGustsKmh: current.wind_gusts_10m ?? 0,
+  };
+
+  const aqi = normalizeAqiPayload(aqiRaw);
+  const flora = computeFloraProfile(city, currentNorm, forecast10Days, aqi);
+
   return {
     city,
     timezone: raw.timezone || city.timezone,
     utcOffsetSeconds: raw.utc_offset_seconds ?? 0,
-    current: {
-      time: current.time,
-      tempC: current.temperature_2m,
-      feelsLikeC: current.apparent_temperature,
-      humidity: current.relative_humidity_2m,
-      isDay: Boolean(current.is_day),
-      precipitationMm: current.precipitation ?? 0,
-      rainMm: current.rain ?? 0,
-      weatherCode: current.weather_code,
-      cloudCover: current.cloud_cover ?? 0,
-      pressureHpa: current.pressure_msl ?? 1013,
-      windSpeedKmh: current.wind_speed_10m ?? 0,
-      windDirectionDeg: current.wind_direction_10m ?? 0,
-      windGustsKmh: current.wind_gusts_10m ?? 0,
-    },
+    current: currentNorm,
     hourly: next24Hours,
     daily: forecast10Days,
+    aqi,
+    flora,
   };
 }
 
 /**
- * Fetches live weather & 10-day forecasts for all 10 major world capitals in one batched API call
- * (with automatic per-city fallback if needed).
+ * Fetches live weather, 10-day forecasts & live Air Quality for all 10 major world capitals
+ * in parallel batched API calls (with automatic per-city fallback if needed).
  */
 export async function fetchAllCapitalsWeather() {
-  const url = buildUrl(CAPITAL_CITIES);
-  const res = await fetch(url, { cache: 'no-store' });
+  const weatherPromise = fetch(buildUrl(CAPITAL_CITIES), { cache: 'no-store' });
+  const aqiPromise = fetch(buildAqiUrl(CAPITAL_CITIES), { cache: 'no-store' }).catch(() => null);
 
-  if (!res.ok) {
-    throw new Error(`Open-Meteo returned HTTP ${res.status}`);
+  const [weatherRes, aqiRes] = await Promise.all([weatherPromise, aqiPromise]);
+
+  if (!weatherRes.ok) {
+    throw new Error(`Open-Meteo returned HTTP ${weatherRes.status}`);
   }
 
-  const json = await res.json();
+  const json = await weatherRes.json();
   const list = Array.isArray(json) ? json : [json];
 
+  let aqiList = [];
+  if (aqiRes && aqiRes.ok) {
+    try {
+      const aqiJson = await aqiRes.json();
+      aqiList = Array.isArray(aqiJson) ? aqiJson : [aqiJson];
+    } catch {
+      aqiList = [];
+    }
+  }
+
   if (list.length !== CAPITAL_CITIES.length) {
-    // Fallback to parallel individual calls if batch count ever mismatches
     const individual = await Promise.all(
-      CAPITAL_CITIES.map(async (city) => {
+      CAPITAL_CITIES.map(async (city, idx) => {
         const r = await fetch(buildUrl([city]), { cache: 'no-store' });
         if (!r.ok) throw new Error(`Failed loading ${city.name}`);
         const d = await r.json();
-        return normalizeCityPayload(city, d);
+        return normalizeCityPayload(city, d, aqiList[idx] ?? null);
       })
     );
     return individual;
   }
 
-  return CAPITAL_CITIES.map((city, idx) => normalizeCityPayload(city, list[idx]));
+  return CAPITAL_CITIES.map((city, idx) => normalizeCityPayload(city, list[idx], aqiList[idx] ?? null));
+}
+
+export function aqiCategory(usAqi) {
+  if (usAqi <= 50) return { label: 'Good', color: '#22c55e', hex: 0x22c55e, level: 0 };
+  if (usAqi <= 100) return { label: 'Moderate', color: '#eab308', hex: 0xeab308, level: 1 };
+  if (usAqi <= 150) return { label: 'Sensitive', color: '#f97316', hex: 0xf97316, level: 2 };
+  if (usAqi <= 200) return { label: 'Unhealthy', color: '#ef4444', hex: 0xef4444, level: 3 };
+  if (usAqi <= 300) return { label: 'Very Unhealthy', color: '#dc2626', hex: 0xdc2626, level: 4 };
+  return { label: 'Hazardous', color: '#991b1b', hex: 0x991b1b, level: 5 };
+}
+
+export function windStormAlert(current, daily) {
+  const code = current?.weatherCode ?? 0;
+  const speed = current?.windSpeedKmh ?? 0;
+  const gusts = current?.windGustsKmh ?? 0;
+  const todayMaxWind = daily?.[0]?.windMaxKmh ?? 0;
+
+  if ([95, 96, 99].includes(code)) {
+    return {
+      level: 'warning',
+      label: 'Thunderstorm Warning',
+      detail: 'Active convective storm cell detected; lightning & sudden squalls likely.',
+      color: '#ef4444',
+    };
+  }
+  if (code === 82 || gusts >= 55 || speed >= 42) {
+    return {
+      level: 'warning',
+      label: 'Severe Gust / Squall Alert',
+      detail: 'Strong gusts exceeding safety threshold across exposed corridors.',
+      color: '#f97316',
+    };
+  }
+  if (gusts >= 38 || speed >= 26 || todayMaxWind >= 35) {
+    return {
+      level: 'advisory',
+      label: 'High Wind Advisory',
+      detail: 'Brisk surface flow with intermittent elevated gusts expected today.',
+      color: '#f59e0b',
+    };
+  }
+  if (speed >= 15) {
+    return {
+      level: 'breezy',
+      label: 'Breezy Conditions',
+      detail: 'Steady airflow; no severe convective storm threats.',
+      color: '#38bdf8',
+    };
+  }
+  return {
+    level: 'calm',
+    label: 'Calm — No Warnings',
+    detail: 'Light winds and stable boundary layer with no active storm alerts.',
+    color: '#22c55e',
+  };
 }
 
 /* Formatting & Meteorological Helpers */

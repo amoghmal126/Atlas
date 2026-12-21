@@ -19,10 +19,14 @@ A real-time weather dashboard and **10-day forecast** web app for **10 major wor
 - **10-day forecast**: Dual high/low temperature trend SVG chart and 10 expandable daily rows showing detailed wind, UV, precipitation, feels-like range, and sunrise/sunset.
 - **Next 24 hours**: Hourly temperature and precipitation probability outlook.
 - **All 10 Overview mode**: Side-by-side comparison grid with 10-day sparklines and sorting.
-- **Editorial Tailwind CSS UI**: Zero blocky buttons or boxed chrome — floating typographic words morph into high-contrast solid blocks on hover, paired with hairline dividers, a curved SVG solar daylight horizon arc, cursor-tracking radial spotlights, and cross-highlighted 10-day chart/row interactions.
-- **Interactive 3D Weather Globe (Three.js)**: Full-interactive WebGL Earth with drag-to-orbit inertia, mouse parallax, orbiting Sun/Moon orb, thin orbital telemetry ring, 3D weather particles (including storm lightning pulses), sidebar-hover-to-3D-beacon sync, animated geodesic flight arcs, and an immersive `3D Globe` view (`G`).
-- **Light & Dark mode**: Full Light/Dark theme switching (persisted in `localStorage`, toggle via `Light` / `Dark` words or `T` key) synchronized across the UI, 10-day SVG chart, ambient particles, and 3D Earth texture.
-- **Zero build step**: Pure HTML, Tailwind CDN, CSS, and ES modules with `°C`/`°F` toggling and keyboard shortcuts (`1`–`9`, `0`, `T`, `G`, `Esc`).
+- **Interactive 3D Monitor Sidebar & Globe Layers (Three.js)**: Perspective-tilting 3D monitor dock with five live layers that transform the Three.js Earth in real time:
+  - **Atmosphere**: Temperature-coded beacons, clouds, solar lighting, and animated geodesic flight arcs.
+  - **Precipitation Monitor**: 3D rain-probability ripple rings, translucent rain columns, 12-hour rain bars, and global wettest-city ranking.
+  - **Wind & Storm Monitor**: 3D jet-stream flow ribbons, real-bearing directional wind vectors, pulsing storm warning rings, and rotating compass dial.
+  - **AQI Monitor**: Live Open-Meteo US AQI, PM2.5, PM10, Ozone & NO₂ telemetry with 3D glowing haze domes that scale larger and redder where air quality is worse.
+  - **Flora Monitor**: Lush green botanical Earth retexturing, 3D emerald canopy clusters, drifting pollen particles, biome/native species insights, and an interactive hydration simulator.
+- **Editorial Tailwind CSS UI**: Floating typographic words that sweep cleanly into solid tonal blocks on hover, paired with hairline dividers, a curved SVG solar horizon arc, cursor-tracking spotlights, and Light/Dark mode (`T`).
+- **Zero build step**: Pure HTML, Tailwind CDN, CSS, and ES modules with `°C`/`°F` toggling and keyboard shortcuts (`1`–`9`, `0`, `T`, `G`, `M`, `Esc`).
 
 ## Running Locally
 Serve the project folder with any static HTTP server (required for ES modules):

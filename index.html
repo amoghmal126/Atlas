@@ -35,7 +35,7 @@
     }
   </script>
 </head>
-<body data-theme="clear-day" data-mode="dark" class="antialiased selection:bg-sky-400/30">
+<body data-theme="clear-day" data-mode="dark" data-monitor="standard" class="antialiased selection:bg-sky-400/30">
   <!-- Dynamic Ambient Atmosphere -->
   <div class="atmosphere" aria-hidden="true">
     <div class="atmosphere__glow atmosphere__glow--1"></div>
@@ -126,11 +126,11 @@
     </div>
 
     <!-- ====================================================================
-         DETAIL & IMMERSIVE 3D GLOBE WORKSPACE
+         DETAIL & IMMERSIVE 3D GLOBE WORKSPACE (WITH INTERACTIVE 3D MONITOR SIDEBAR)
          ==================================================================== -->
-    <main class="mt-7 grid flex-1 grid-cols-1 gap-10 lg:grid-cols-12" id="detail-view">
+    <main class="mt-7 grid flex-1 grid-cols-1 gap-8 lg:grid-cols-12" id="detail-view">
       <!-- Borderless Editorial Capitals Index (Left Column) -->
-      <aside class="lg:col-span-3 lg:border-r lg:border-[var(--hairline)] lg:pr-7" id="capitals-rail" aria-label="Major World Capital Cities">
+      <aside class="lg:col-span-3 lg:border-r lg:border-[var(--hairline)] lg:pr-6" id="capitals-rail" aria-label="Major World Capital Cities">
         <div class="lg:sticky lg:top-7">
           <div class="flex items-baseline justify-between pb-3">
             <h2 class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">Capitals Index</h2>
@@ -158,8 +158,8 @@
         </div>
       </aside>
 
-      <!-- Right Editorial Stage -->
-      <section class="flex min-w-0 flex-col gap-10 lg:col-span-9" id="detail-panel" aria-live="polite">
+      <!-- Center Editorial + Three.js Stage -->
+      <section class="flex min-w-0 flex-col gap-9 lg:col-span-7" id="detail-panel" aria-live="polite">
         <!-- Hero + Floating Three.js 3D Globe Composition -->
         <div class="grid grid-cols-1 items-center gap-8 xl:grid-cols-12" id="hero-stage">
           <!-- Left: Editorial Hero Typography & Curved Solar Horizon -->
@@ -234,7 +234,7 @@
 
             <!-- Pure Word-Action 3D Globe Controls (No Blocky Buttons) -->
             <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2.5">
-              <div class="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              <div class="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]" id="globe-legend">
                 <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#60a5fa]"></span>Cold</span>
                 <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#34d399]"></span>Mild</span>
                 <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#fbbf24]"></span>Warm</span>
@@ -261,6 +261,11 @@
             </div>
           </div>
         </div>
+
+        <!-- Active Environmental Monitor Interactive Drawer (Precipitation / Wind / AQI / Flora) -->
+        <section class="monitor-drawer border-y border-[var(--hairline-strong)] py-5" id="monitor-detail-panel" hidden>
+          <!-- Dynamically populated for active monitor -->
+        </section>
 
         <!-- Secondary Detail Telemetry Wrapper (Hidden during Fullscreen 3D Globe Explore Mode) -->
         <div class="flex flex-col gap-10" id="detail-telemetry">
@@ -346,6 +351,103 @@
           </section>
         </div>
       </section>
+
+      <!-- Interactive 3D Environmental Monitor Sidebar (Right Column) -->
+      <aside class="lg:col-span-2 lg:border-l lg:border-[var(--hairline)] lg:pl-5" id="monitor-sidebar" aria-label="3D Environmental Monitors">
+        <div class="lg:sticky lg:top-7">
+          <div class="mb-3 flex items-baseline justify-between">
+            <h2 class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">3D Monitors</h2>
+            <span class="font-mono text-[10px] text-[var(--accent)]">Live 3D</span>
+          </div>
+
+          <div class="monitor-3d-deck grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-1" id="monitor-deck" role="radiogroup" aria-label="Select 3D globe monitor layer">
+            <button type="button" class="monitor-3d-card is-active" data-monitor="standard" role="radio" aria-checked="true">
+              <div class="monitor-3d-card__face">
+                <div class="monitor-3d-card__top">
+                  <span class="monitor-3d-card__icon text-sky-400" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
+                      <circle cx="12" cy="12" r="9"/>
+                      <path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>
+                    </svg>
+                  </span>
+                  <span class="monitor-3d-card__val font-mono text-xs font-bold" id="mon-val-standard">--°</span>
+                </div>
+                <div class="monitor-3d-card__title">Atmosphere</div>
+                <div class="monitor-3d-card__sub">Thermal &amp; Live Sky</div>
+              </div>
+            </button>
+
+            <button type="button" class="monitor-3d-card" data-monitor="precipitation" role="radio" aria-checked="false">
+              <div class="monitor-3d-card__face">
+                <div class="monitor-3d-card__top">
+                  <span class="monitor-3d-card__icon text-cyan-400" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-5 w-5">
+                      <path d="M12 3.5C12 3.5 6 10.2 6 14.5a6 6 0 0 0 12 0C18 10.2 12 3.5 12 3.5Z"/>
+                      <path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/>
+                    </svg>
+                  </span>
+                  <span class="monitor-3d-card__val font-mono text-xs font-bold" id="mon-val-precipitation">--%</span>
+                </div>
+                <div class="monitor-3d-card__title">Precipitation</div>
+                <div class="monitor-3d-card__sub">Rain Probability &amp; mm</div>
+              </div>
+            </button>
+
+            <button type="button" class="monitor-3d-card" data-monitor="wind" role="radio" aria-checked="false">
+              <div class="monitor-3d-card__face">
+                <div class="monitor-3d-card__top">
+                  <span class="monitor-3d-card__icon text-amber-400" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-5 w-5">
+                      <path d="M3 8h11a3 3 0 1 0-3-3"/>
+                      <path d="M3 13h15a3 3 0 1 1-3 3"/>
+                      <path d="M3 18h8"/>
+                    </svg>
+                  </span>
+                  <span class="monitor-3d-card__val font-mono text-xs font-bold" id="mon-val-wind">--</span>
+                </div>
+                <div class="monitor-3d-card__title">Wind &amp; Storm</div>
+                <div class="monitor-3d-card__sub">Vectors &amp; Warnings</div>
+              </div>
+            </button>
+
+            <button type="button" class="monitor-3d-card" data-monitor="aqi" role="radio" aria-checked="false">
+              <div class="monitor-3d-card__face">
+                <div class="monitor-3d-card__top">
+                  <span class="monitor-3d-card__icon text-rose-400" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-5 w-5">
+                      <circle cx="12" cy="12" r="4"/>
+                      <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>
+                    </svg>
+                  </span>
+                  <span class="monitor-3d-card__val font-mono text-xs font-bold" id="mon-val-aqi">AQI --</span>
+                </div>
+                <div class="monitor-3d-card__title">AQI Monitor</div>
+                <div class="monitor-3d-card__sub">Air Quality &amp; PM2.5</div>
+              </div>
+            </button>
+
+            <button type="button" class="monitor-3d-card monitor-3d-card--flora" data-monitor="flora" role="radio" aria-checked="false">
+              <div class="monitor-3d-card__face">
+                <div class="monitor-3d-card__top">
+                  <span class="monitor-3d-card__icon text-emerald-400" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
+                      <path d="M19 5c-6.5 0-12 4.5-12 12 0 1.2.3 2 .3 2s.8.3 2 .3c7.5 0 11.7-5.5 11.7-12.3 0-1.2-.2-2-.2-2s-.8 0-1.8 0Z"/>
+                      <path d="M7 17c2.5-2.5 5.5-5 9-7"/>
+                    </svg>
+                  </span>
+                  <span class="monitor-3d-card__val font-mono text-xs font-bold" id="mon-val-flora">--%</span>
+                </div>
+                <div class="monitor-3d-card__title">Flora Monitor</div>
+                <div class="monitor-3d-card__sub">Canopy &amp; Vitality</div>
+              </div>
+            </button>
+          </div>
+
+          <p class="mt-4 hidden font-mono text-[10px] leading-relaxed text-[var(--text-dim)] lg:block">
+            Tilt &amp; select any layer to transform the 3D Earth in real time. Press <span class="text-[var(--text-muted)]">M</span> to cycle.
+          </p>
+        </div>
+      </aside>
     </main>
 
     <!-- ====================================================================
@@ -385,7 +487,7 @@
         • 3D WebGL by Three.js
       </span>
       <span class="font-mono text-[11px]">
-        Auto-sync 5m • Keys: 1–9, 0 capitals • T light/dark • G 3D globe
+        Auto-sync 5m • Keys: 1–9, 0 capitals • T light/dark • G 3D globe • M monitors
       </span>
     </footer>
   </div>

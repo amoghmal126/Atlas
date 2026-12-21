@@ -1,5 +1,6 @@
 import {
   CAPITAL_CITIES,
+  aqiCategory,
   compassDirection,
   describeWeatherCode,
   fetchAllCapitalsWeather,
@@ -11,12 +12,14 @@ import {
   humidityComfort,
   pressureNote,
   uvCategory,
+  windStormAlert,
 } from './weatherData.js';
 import { renderWeatherIcon } from './icons.js';
 import { createWeatherGlobe } from './globe3d.js';
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 const MODE_STORAGE_KEY = 'atlas-weather-mode';
+const MONITOR_ORDER = ['standard', 'precipitation', 'wind', 'aqi', 'flora'];
 
 function getInitialMode() {
   try {
@@ -34,6 +37,8 @@ const state = {
   unit: 'C', // 'C' or 'F'
   mode: getInitialMode(), // 'dark' or 'light'
   view: 'detail', // 'detail' | 'compare' | 'globe'
+  monitor: 'standard', // 'standard' | 'precipitation' | 'wind' | 'aqi' | 'flora'
+  floraHydrationBoost: 0, // interactive Flora slider (-20..+30)
   filterQuery: '',
   compareSort: 'default',
   expandedDays: new Set(),
@@ -82,6 +87,7 @@ const el = {
 
   globeStage: document.getElementById('globe-stage'),
   globeTooltip: document.getElementById('globe-tooltip'),
+  globeLegend: document.getElementById('globe-legend'),
   globeExploreHud: document.getElementById('globe-explore-hud'),
   globeHudCity: document.getElementById('globe-hud-city'),
   globeHudMeta: document.getElementById('globe-hud-meta'),
@@ -90,6 +96,14 @@ const el = {
   globeZoomInBtn: document.getElementById('globe-zoom-in-btn'),
   globeZoomOutBtn: document.getElementById('globe-zoom-out-btn'),
   globeExpandBtn: document.getElementById('globe-expand-btn'),
+
+  monitorDeck: document.getElementById('monitor-deck'),
+  monitorDetailPanel: document.getElementById('monitor-detail-panel'),
+  monValStandard: document.getElementById('mon-val-standard'),
+  monValPrecip: document.getElementById('mon-val-precipitation'),
+  monValWind: document.getElementById('mon-val-wind'),
+  monValAqi: document.getElementById('mon-val-aqi'),
+  monValFlora: document.getElementById('mon-val-flora'),
 
   metricHumidity: document.getElementById('metric-humidity'),
   metricHumiditySub: document.getElementById('metric-humidity-sub'),
@@ -431,6 +445,355 @@ function renderActiveCity() {
   el.forecastSubtitle.textContent = `${city.name} • Hover chart or rows to cross-highlight • Click any day to expand`;
   render10DayChart(daily);
   render10DayList(daily);
+  updateMonitorSidebarReadouts();
+  renderMonitorPanel();
+}
+
+/* ==========================================================================
+   Interactive 3D Monitor Sidebar Readouts, Legend & Specialized Drawers
+   ========================================================================== */
+function getPeak24RainProb(data) {
+  const todayMax = data.daily?.[0]?.precipProbMax ?? 0;
+  const hourlyMax = data.hourly?.length ? Math.max(...data.hourly.map((h) => h.precipProb ?? 0)) : 0;
+  return Math.max(todayMax, hourlyMax);
+}
+
+function updateGlobeLegend() {
+  if (!el.globeLegend) return;
+  const legends = {
+    standard: [
+      ['#60a5fa', 'Cold'],
+      ['#34d399', 'Mild'],
+      ['#fbbf24', 'Warm'],
+      ['#fb7185', 'Hot'],
+    ],
+    precipitation: [
+      ['#94a3b8', 'Dry <20%'],
+      ['#38bdf8', 'Chance 20–45%'],
+      ['#0ea5e9', 'Likely 45–70%'],
+      ['#2563eb', 'Heavy 70%+'],
+    ],
+    wind: [
+      ['#22c55e', 'Calm'],
+      ['#38bdf8', 'Breezy'],
+      ['#f59e0b', 'Advisory'],
+      ['#ef4444', 'Storm Alert'],
+    ],
+    aqi: [
+      ['#22c55e', 'Good ≤50'],
+      ['#eab308', 'Mod 51–100'],
+      ['#f97316', 'Sens 101–150'],
+      ['#ef4444', 'Poor 151+'],
+    ],
+    flora: [
+      ['#d97706', 'Arid'],
+      ['#84cc16', 'Moderate'],
+      ['#22c55e', 'Healthy'],
+      ['#16a34a', 'Lush Canopy'],
+    ],
+  };
+
+  const items = legends[state.monitor] || legends.standard;
+  el.globeLegend.innerHTML = items
+    .map(
+      ([color, label]) =>
+        `<span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" style="background:${color}"></span>${label}</span>`
+    )
+    .join('');
+}
+
+function updateMonitorSidebarReadouts() {
+  const active = state.weatherById.get(state.selectedId);
+  if (!active) return;
+
+  const peakRain = getPeak24RainProb(active);
+  const aqi = active.aqi?.usAqi ?? 40;
+  const aqiInfo = aqiCategory(aqi);
+  const floraVit = active.flora?.vitality ?? 65;
+
+  if (el.monValStandard) el.monValStandard.textContent = formatTemp(active.current.tempC, state.unit);
+  if (el.monValPrecip) el.monValPrecip.textContent = `${peakRain}%`;
+  if (el.monValWind) el.monValWind.textContent = formatWind(active.current.windSpeedKmh, state.unit);
+  if (el.monValAqi) {
+    el.monValAqi.textContent = `AQI ${aqi}`;
+    el.monValAqi.style.color = state.monitor === 'aqi' ? '' : aqiInfo.color;
+  }
+  if (el.monValFlora) {
+    el.monValFlora.textContent = `${floraVit}%`;
+    el.monValFlora.style.color = state.monitor === 'flora' ? '' : '#4ade80';
+  }
+}
+
+function renderMonitorPanel() {
+  if (!el.monitorDetailPanel) return;
+  if (state.monitor === 'standard' || state.weatherById.size === 0) {
+    el.monitorDetailPanel.hidden = true;
+    return;
+  }
+
+  const active = state.weatherById.get(state.selectedId);
+  if (!active) {
+    el.monitorDetailPanel.hidden = true;
+    return;
+  }
+
+  el.monitorDetailPanel.hidden = false;
+  const allCities = CAPITAL_CITIES.map((c) => state.weatherById.get(c.id)).filter(Boolean);
+
+  if (state.monitor === 'precipitation') {
+    const peakProb = getPeak24RainProb(active);
+    const today = active.daily[0];
+    const wettestHour = active.hourly.reduce(
+      (best, h) => (h.precipProb > best.precipProb ? h : best),
+      active.hourly[0]
+    );
+    const ranked = [...allCities].sort((a, b) => getPeak24RainProb(b) - getPeak24RainProb(a));
+
+    const hourlyBars = active.hourly
+      .slice(0, 12)
+      .map((h) => {
+        const pct = Math.max(4, h.precipProb);
+        return `
+          <div class="flex flex-1 flex-col items-center gap-1" title="${h.hourLabel}: ${h.precipProb}%">
+            <div class="flex h-16 w-full items-end bg-[var(--track-bg)]">
+              <div class="w-full bg-sky-400 transition-all" style="height:${pct}%"></div>
+            </div>
+            <span class="font-mono text-[9px] text-[var(--text-muted)]">${h.hourLabel === 'Now' ? 'Now' : h.hourLabel.slice(0, 2)}</span>
+          </div>`;
+      })
+      .join('');
+
+    el.monitorDetailPanel.innerHTML = `
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div class="xl:col-span-7">
+          <div class="flex items-baseline justify-between">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-sky-400">Precipitation Monitor</span>
+            <span class="font-mono text-xs text-[var(--text-muted)]">${active.city.name}</span>
+          </div>
+          <div class="mt-3 flex flex-wrap items-baseline gap-5">
+            <strong class="font-display text-4xl font-extrabold text-[var(--text)]">${peakProb}%</strong>
+            <span class="text-sm text-[var(--text-secondary)]">Peak 24h Rain Probability</span>
+          </div>
+          <div class="mt-3 grid grid-cols-3 gap-3 border-y border-[var(--hairline)] py-3 font-mono text-xs">
+            <div><span class="block text-[10px] text-[var(--text-muted)]">Current</span><strong>${active.current.precipitationMm.toFixed(1)} mm</strong></div>
+            <div><span class="block text-[10px] text-[var(--text-muted)]">Today Total</span><strong>${today.precipSumMm.toFixed(1)} mm</strong></div>
+            <div><span class="block text-[10px] text-[var(--text-muted)]">Peak Hour</span><strong>${wettestHour.hourLabel} (${wettestHour.precipProb}%)</strong></div>
+          </div>
+          <div class="mt-4">
+            <div class="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Next 12h Rain Probability</div>
+            <div class="flex items-end gap-1.5">${hourlyBars}</div>
+          </div>
+        </div>
+
+        <div class="xl:col-span-5 xl:border-l xl:border-[var(--hairline)] xl:pl-5">
+          <div class="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">Global Rain Probability (Click to Fly)</div>
+          <div class="divide-y divide-[var(--hairline)]">
+            ${ranked
+              .slice(0, 6)
+              .map((item) => {
+                const prob = getPeak24RainProb(item);
+                const color = prob >= 70 ? '#2563eb' : prob >= 45 ? '#0ea5e9' : prob >= 20 ? '#38bdf8' : '#64748b';
+                return `
+                  <button type="button" class="monitor-rank-row" data-monitor-city="${item.city.id}">
+                    <span class="truncate text-xs font-semibold">${item.city.name}</span>
+                    <span class="block h-1.5 w-full bg-[var(--track-bg)]"><span class="block h-full" style="width:${Math.max(4, prob)}%;background:${color}"></span></span>
+                    <span class="text-right font-mono text-xs font-bold">${prob}%</span>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (state.monitor === 'wind') {
+    const alert = windStormAlert(active.current, active.daily);
+    const dir = compassDirection(active.current.windDirectionDeg);
+    const ranked = [...allCities].sort((a, b) => b.current.windSpeedKmh - a.current.windSpeedKmh);
+    const activeWarnings = allCities.filter((c) => {
+      const a = windStormAlert(c.current, c.daily);
+      return a.level === 'warning' || a.level === 'advisory';
+    });
+
+    el.monitorDetailPanel.innerHTML = `
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div class="xl:col-span-7">
+          <div class="flex items-baseline justify-between">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">Wind &amp; Storm Monitor</span>
+            <span class="font-mono text-xs text-[var(--text-muted)]">${activeWarnings.length} Global Advisory/Alerts</span>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-6">
+            <div class="relative flex h-20 w-20 shrink-0 items-center justify-center border border-[var(--hairline-strong)]">
+              <span class="absolute top-1 font-mono text-[9px] text-[var(--text-muted)]">N</span>
+              <span class="absolute bottom-1 font-mono text-[9px] text-[var(--text-muted)]">S</span>
+              <span class="absolute left-1.5 font-mono text-[9px] text-[var(--text-muted)]">W</span>
+              <span class="absolute right-1.5 font-mono text-[9px] text-[var(--text-muted)]">E</span>
+              <svg viewBox="0 0 36 36" class="h-11 w-11 transition-transform duration-500" style="transform:rotate(${active.current.windDirectionDeg}deg)" aria-hidden="true">
+                <polygon points="18,4 23,28 18,23 13,28" fill="${alert.color}"/>
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline gap-3">
+                <strong class="font-display text-3xl font-extrabold text-[var(--text)]">${formatWind(active.current.windSpeedKmh, state.unit)}</strong>
+                <span class="font-mono text-xs text-[var(--text-muted)]">${dir} (${Math.round(active.current.windDirectionDeg)}°) • Gusts ${formatWind(active.current.windGustsKmh, state.unit)}</span>
+              </div>
+              <div class="mt-2 border-l-2 pl-3" style="border-color:${alert.color}">
+                <div class="font-mono text-xs font-bold uppercase tracking-wider" style="color:${alert.color}">${alert.label}</div>
+                <p class="mt-0.5 text-xs text-[var(--text-muted)]">${alert.detail}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="xl:col-span-5 xl:border-l xl:border-[var(--hairline)] xl:pl-5">
+          <div class="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">Windiest Capitals &amp; Storm Status</div>
+          <div class="divide-y divide-[var(--hairline)]">
+            ${ranked
+              .slice(0, 6)
+              .map((item) => {
+                const a = windStormAlert(item.current, item.daily);
+                const pct = Math.min(100, Math.max(8, (item.current.windSpeedKmh / 48) * 100));
+                return `
+                  <button type="button" class="monitor-rank-row" data-monitor-city="${item.city.id}">
+                    <span class="truncate text-xs font-semibold">${item.city.name}</span>
+                    <span class="block h-1.5 w-full bg-[var(--track-bg)]"><span class="block h-full" style="width:${pct.toFixed(0)}%;background:${a.color}"></span></span>
+                    <span class="text-right font-mono text-xs font-bold">${Math.round(item.current.windSpeedKmh)} ${compassDirection(item.current.windDirectionDeg)}</span>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (state.monitor === 'aqi') {
+    const aqi = active.aqi;
+    const cat = aqiCategory(aqi.usAqi);
+    const markerPct = Math.min(98, Math.max(2, (aqi.usAqi / 250) * 100));
+    const ranked = [...allCities].sort((a, b) => (b.aqi?.usAqi ?? 0) - (a.aqi?.usAqi ?? 0));
+
+    el.monitorDetailPanel.innerHTML = `
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div class="xl:col-span-7">
+          <div class="flex items-baseline justify-between">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em]" style="color:${cat.color}">AQI Air Quality Monitor</span>
+            <span class="font-mono text-[11px] text-[var(--text-muted)]">${aqi.isLive ? 'Live Open-Meteo AQI' : 'Baseline AQI'}</span>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-baseline gap-4">
+            <strong class="font-display text-4xl font-extrabold" style="color:${cat.color}">${aqi.usAqi}</strong>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider" style="color:${cat.color}">US AQI • ${cat.label}</span>
+          </div>
+
+          <!-- Gradient AQI Severity Scale -->
+          <div class="relative mt-3">
+            <div class="h-2 w-full" style="background:linear-gradient(90deg,#22c55e 0%,#eab308 28%,#f97316 55%,#ef4444 78%,#991b1b 100%)"></div>
+            <div class="absolute top-1/2 h-4 w-1 -translate-y-1/2 bg-[var(--text)]" style="left:${markerPct.toFixed(1)}%"></div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-4 gap-3 border-t border-[var(--hairline)] pt-3 font-mono text-xs">
+            <div><span class="block text-[10px] text-[var(--text-muted)]">PM2.5</span><strong>${aqi.pm25} µg</strong></div>
+            <div><span class="block text-[10px] text-[var(--text-muted)]">PM10</span><strong>${aqi.pm10} µg</strong></div>
+            <div><span class="block text-[10px] text-[var(--text-muted)]">Ozone O₃</span><strong>${aqi.ozone} µg</strong></div>
+            <div><span class="block text-[10px] text-[var(--text-muted)]">NO₂</span><strong>${aqi.no2} µg</strong></div>
+          </div>
+        </div>
+
+        <div class="xl:col-span-5 xl:border-l xl:border-[var(--hairline)] xl:pl-5">
+          <div class="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">Highest AQI Capitals (Redder = Worse)</div>
+          <div class="divide-y divide-[var(--hairline)]">
+            ${ranked
+              .slice(0, 6)
+              .map((item) => {
+                const v = item.aqi?.usAqi ?? 40;
+                const c = aqiCategory(v);
+                const pct = Math.min(100, Math.max(8, (v / 220) * 100));
+                return `
+                  <button type="button" class="monitor-rank-row" data-monitor-city="${item.city.id}">
+                    <span class="truncate text-xs font-semibold">${item.city.name}</span>
+                    <span class="block h-1.5 w-full bg-[var(--track-bg)]"><span class="block h-full" style="width:${pct.toFixed(0)}%;background:${c.color}"></span></span>
+                    <span class="text-right font-mono text-xs font-bold" style="color:${c.color}">${v}</span>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (state.monitor === 'flora') {
+    const f = active.flora;
+    const simVitality = Math.max(10, Math.min(100, f.vitality + state.floraHydrationBoost));
+    const simMoisture = Math.max(10, Math.min(100, f.moistureScore + state.floraHydrationBoost));
+    const circum = 2 * Math.PI * 30;
+    const dashOffset = circum * (1 - simVitality / 100);
+    const ranked = [...allCities].sort((a, b) => (b.flora?.vitality ?? 0) - (a.flora?.vitality ?? 0));
+
+    el.monitorDetailPanel.innerHTML = `
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div class="xl:col-span-7">
+          <div class="flex items-baseline justify-between">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">Flora &amp; Canopy Monitor</span>
+            <span class="font-mono text-xs text-emerald-300/90">${f.biome}</span>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-5">
+            <div class="relative h-20 w-20 shrink-0">
+              <svg viewBox="0 0 72 72" class="h-full w-full -rotate-90">
+                <circle cx="36" cy="36" r="30" fill="none" stroke="var(--track-bg)" stroke-width="5"/>
+                <circle id="flora-sim-ring" cx="36" cy="36" r="30" fill="none" stroke="#22c55e" stroke-width="5" stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}" stroke-linecap="butt"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="font-display text-lg font-extrabold text-[var(--text)]" id="flora-sim-val">${simVitality}%</span>
+                <span class="font-mono text-[8px] uppercase text-emerald-400">Vitality</span>
+              </div>
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="font-display text-lg font-bold text-[var(--text)]">${f.label}</div>
+              <p class="mt-0.5 text-xs text-[var(--text-muted)]">Native flora: <span class="text-[var(--text-secondary)]">${f.species}</span></p>
+              <div class="mt-2.5 grid grid-cols-3 gap-2 font-mono text-[11px]">
+                <div><span class="block text-[9px] text-[var(--text-muted)]">Hydration</span><strong class="text-emerald-400" id="flora-sim-moisture">${simMoisture}%</strong></div>
+                <div><span class="block text-[9px] text-[var(--text-muted)]">Sunlight</span><strong class="text-lime-400">${f.sunlightScore}%</strong></div>
+                <div><span class="block text-[9px] text-[var(--text-muted)]">Clean Air</span><strong class="text-teal-400">${f.airHealthScore}%</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Botanical Hydration Simulator -->
+          <div class="mt-4 border-t border-[var(--hairline)] pt-3">
+            <div class="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              <label for="flora-sim-slider">Interactive Microclimate Hydration Shift</label>
+              <span class="text-emerald-400" id="flora-sim-boost">${state.floraHydrationBoost >= 0 ? '+' : ''}${state.floraHydrationBoost}%</span>
+            </div>
+            <input type="range" id="flora-sim-slider" class="flora-slider" min="-20" max="25" step="1" value="${state.floraHydrationBoost}" />
+          </div>
+        </div>
+
+        <div class="xl:col-span-5 xl:border-l xl:border-[var(--hairline)] xl:pl-5">
+          <div class="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-400">Global Green Canopy Index</div>
+          <div class="divide-y divide-[var(--hairline)]">
+            ${ranked
+              .slice(0, 6)
+              .map((item) => {
+                const v = item.flora?.vitality ?? 60;
+                const col = v >= 76 ? '#16a34a' : v >= 60 ? '#22c55e' : v >= 45 ? '#84cc16' : '#d97706';
+                return `
+                  <button type="button" class="monitor-rank-row" data-monitor-city="${item.city.id}">
+                    <span class="truncate text-xs font-semibold">${item.city.name}</span>
+                    <span class="block h-1.5 w-full bg-[var(--track-bg)]"><span class="block h-full" style="width:${v}%;background:${col}"></span></span>
+                    <span class="text-right font-mono text-xs font-bold" style="color:${col}">${v}%</span>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+  }
 }
 
 function renderHourlyStrip(hourly) {
@@ -856,9 +1219,28 @@ function setMode(mode, { persist = true } = {}) {
   }
 }
 
+function setMonitor(monitorId) {
+  const next = MONITOR_ORDER.includes(monitorId) ? monitorId : 'standard';
+  state.monitor = next;
+  state.floraHydrationBoost = 0;
+  document.body.dataset.monitor = next;
+
+  el.monitorDeck?.querySelectorAll('[data-monitor]').forEach((card) => {
+    const active = card.dataset.monitor === next;
+    card.classList.toggle('is-active', active);
+    card.setAttribute('aria-checked', String(active));
+  });
+
+  weatherGlobe?.setMonitor(next);
+  updateGlobeLegend();
+  updateMonitorSidebarReadouts();
+  renderMonitorPanel();
+}
+
 function selectCity(cityId, { fromGlobe = false } = {}) {
   if (!state.weatherById.has(cityId)) return;
   state.selectedId = cityId;
+  state.floraHydrationBoost = 0;
   renderCapitalsList();
   renderActiveCity();
   if (!fromGlobe) {
@@ -1014,7 +1396,64 @@ document.addEventListener('pointermove', (e) => {
   }
 });
 
-// Keyboard shortcuts: 1-9 & 0 capitals, T light/dark, G 3D globe, Escape exits globe
+// 3D Monitor Sidebar clicks + interactive cursor-driven 3D tilt
+el.monitorDeck?.addEventListener('click', (e) => {
+  const card = e.target.closest('[data-monitor]');
+  if (!card) return;
+  setMonitor(card.dataset.monitor);
+});
+
+el.monitorDeck?.querySelectorAll('.monitor-3d-card').forEach((card) => {
+  card.addEventListener('pointermove', (e) => {
+    if (atmosphere.reducedMotion) return;
+    const rect = card.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    const rx = ((0.5 - py) * 16).toFixed(2);
+    const ry = ((px - 0.5) * 18).toFixed(2);
+    card.style.setProperty('--rx', `${rx}deg`);
+    card.style.setProperty('--ry', `${ry}deg`);
+    const face = card.querySelector('.monitor-3d-card__face');
+    if (face) {
+      face.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+      face.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    }
+  });
+
+  card.addEventListener('pointerleave', () => {
+    card.style.setProperty('--rx', '0deg');
+    card.style.setProperty('--ry', '0deg');
+  });
+});
+
+// Monitor Drawer interactions (click ranked city to fly 3D globe + Flora interactive slider)
+el.monitorDetailPanel?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-monitor-city]');
+  if (!btn) return;
+  selectCity(btn.dataset.monitorCity);
+});
+
+el.monitorDetailPanel?.addEventListener('input', (e) => {
+  if (e.target.id === 'flora-sim-slider') {
+    state.floraHydrationBoost = Number(e.target.value) || 0;
+    const active = state.weatherById.get(state.selectedId);
+    if (!active) return;
+    const f = active.flora;
+    const simVitality = Math.max(10, Math.min(100, f.vitality + state.floraHydrationBoost));
+    const simMoisture = Math.max(10, Math.min(100, f.moistureScore + state.floraHydrationBoost));
+    const circum = 2 * Math.PI * 30;
+    const ring = document.getElementById('flora-sim-ring');
+    const valEl = document.getElementById('flora-sim-val');
+    const moistEl = document.getElementById('flora-sim-moisture');
+    const boostEl = document.getElementById('flora-sim-boost');
+    if (ring) ring.setAttribute('stroke-dashoffset', (circum * (1 - simVitality / 100)).toFixed(1));
+    if (valEl) valEl.textContent = `${simVitality}%`;
+    if (moistEl) moistEl.textContent = `${simMoisture}%`;
+    if (boostEl) boostEl.textContent = `${state.floraHydrationBoost >= 0 ? '+' : ''}${state.floraHydrationBoost}%`;
+  }
+});
+
+// Keyboard shortcuts: 1-9 & 0 capitals, T light/dark, G 3D globe, M cycle monitors, Escape exits globe
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
     return;
@@ -1025,6 +1464,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'g' || e.key === 'G') {
     setView(state.view === 'globe' ? 'detail' : 'globe');
+    return;
+  }
+  if (e.key === 'm' || e.key === 'M') {
+    const idx = MONITOR_ORDER.indexOf(state.monitor);
+    setMonitor(MONITOR_ORDER[(idx + 1) % MONITOR_ORDER.length]);
     return;
   }
   if (e.key === 'Escape' && state.view === 'globe') {
@@ -1069,19 +1513,46 @@ async function initGlobe() {
       if (!data) {
         return {
           name: city.name,
-          country: city.country,
-          temp: '--°',
-          condition: 'Loading…',
-          time: formatCityClock(city.timezone),
+          primary: 'Loading telemetry…',
+          secondary: `${city.country} • ${formatCityClock(city.timezone)}`,
+        };
+      }
+      if (state.monitor === 'precipitation') {
+        const prob = getPeak24RainProb(data);
+        return {
+          name: city.name,
+          primary: `${prob}% Rain Prob • ${data.daily[0].precipSumMm.toFixed(1)} mm`,
+          secondary: `${city.country} • ${formatCityClock(data.timezone)}`,
+        };
+      }
+      if (state.monitor === 'wind') {
+        const alert = windStormAlert(data.current, data.daily);
+        return {
+          name: city.name,
+          primary: `${formatWind(data.current.windSpeedKmh, state.unit)} ${compassDirection(data.current.windDirectionDeg)} • ${alert.label}`,
+          secondary: `Gusts ${formatWind(data.current.windGustsKmh, state.unit)} • ${city.country}`,
+        };
+      }
+      if (state.monitor === 'aqi') {
+        const cat = aqiCategory(data.aqi.usAqi);
+        return {
+          name: city.name,
+          primary: `US AQI ${data.aqi.usAqi} • ${cat.label}`,
+          secondary: `PM2.5: ${data.aqi.pm25} µg/m³ • ${city.country}`,
+        };
+      }
+      if (state.monitor === 'flora') {
+        return {
+          name: city.name,
+          primary: `${data.flora.vitality}% Vitality • ${data.flora.label}`,
+          secondary: `${data.flora.biome}`,
         };
       }
       const desc = describeWeatherCode(data.current.weatherCode, data.current.isDay);
       return {
         name: city.name,
-        country: city.country,
-        temp: formatTemp(data.current.tempC, state.unit, true),
-        condition: desc.label,
-        time: formatCityClock(data.timezone),
+        primary: `${formatTemp(data.current.tempC, state.unit, true)} • ${desc.label}`,
+        secondary: `${city.country} • ${formatCityClock(data.timezone)}`,
       };
     },
   });
@@ -1090,6 +1561,7 @@ async function initGlobe() {
     if (state.weatherById.size > 0) {
       weatherGlobe.updateWeatherData(state.weatherById);
     }
+    weatherGlobe.setMonitor(state.monitor);
     const active = state.weatherById.get(state.selectedId);
     if (active) {
       const desc = describeWeatherCode(active.current.weatherCode, active.current.isDay);
@@ -1102,6 +1574,7 @@ async function initGlobe() {
 }
 
 setMode(state.mode, { persist: false });
+updateGlobeLegend();
 resizeCanvas();
 animateAtmosphere();
 renderCapitalsList();
