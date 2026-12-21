@@ -14,14 +14,15 @@
   --hairline: rgba(255, 255, 255, 0.11);
   --hairline-strong: rgba(255, 255, 255, 0.24);
   --surface-tint: rgba(7, 17, 35, 0.42);
-  --surface-strong: rgba(8, 17, 34, 0.86);
-  --spotlight: rgba(56, 189, 248, 0.14);
+  --surface-strong: rgba(8, 17, 34, 0.88);
+  --spotlight: rgba(56, 189, 248, 0.08);
   --track-bg: rgba(255, 255, 255, 0.15);
 
-  /* Signature Hover-to-Solid-Block Inversion Palette */
-  --block-bg: #f8fafc;
-  --block-fg: #091426;
-  --block-muted: #475569;
+  /* Soft Tonal Hover Block Palette (Dark Mode) */
+  --block-bg: rgba(148, 197, 255, 0.16);
+  --block-border: rgba(186, 230, 253, 0.2);
+  --block-fg: #f8fafc;
+  --block-muted: #b6cbe2;
 
   --text: #f8fafc;
   --text-strong: #f1f5f9;
@@ -116,12 +117,14 @@ body[data-mode="light"] {
   --hairline-strong: rgba(15, 23, 42, 0.26);
   --surface-tint: rgba(255, 255, 255, 0.56);
   --surface-strong: rgba(255, 255, 255, 0.92);
-  --spotlight: rgba(2, 132, 199, 0.11);
+  --spotlight: rgba(2, 132, 199, 0.07);
   --track-bg: rgba(15, 23, 42, 0.15);
 
-  --block-bg: #0f172a;
-  --block-fg: #ffffff;
-  --block-muted: #cbd5e1;
+  /* Soft Tonal Hover Block Palette (Light Mode) */
+  --block-bg: rgba(14, 74, 134, 0.1);
+  --block-border: rgba(14, 74, 134, 0.16);
+  --block-fg: #0f172a;
+  --block-muted: #475569;
 
   --text: #0f172a;
   --text-strong: #0f172a;
@@ -239,7 +242,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.65;
+  opacity: 0.48;
 }
 
 .brand-mark {
@@ -313,16 +316,18 @@ body {
   color: var(--accent);
 }
 
-/* Solid reveal block sweeping smoothly up on hover */
+/* Soft tonal solid block rising gently on hover */
 .word-action::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: 7px;
   background: var(--block-bg);
-  transform: scaleY(0);
-  transform-origin: bottom;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  border: 1px solid var(--block-border);
+  opacity: 0;
+  transform: scale(0.94);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
 /* Minimal editorial active underline (no box!) */
@@ -360,7 +365,8 @@ body {
 
 .word-action:hover::before,
 .word-action:focus-visible::before {
-  transform: scaleY(1);
+  opacity: 1;
+  transform: scale(1);
 }
 
 .word-action:hover::after,
@@ -400,21 +406,23 @@ body {
 .capital-row::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 2px 0;
   z-index: -1;
+  border-radius: 8px;
   background: var(--block-bg);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
 }
 
 .capital-row::after {
   content: "";
   position: absolute;
   left: 0;
-  top: 8px;
-  bottom: 8px;
+  top: 9px;
+  bottom: 9px;
   width: 2.5px;
+  border-radius: 2px;
   background: var(--accent);
   transform: scaleY(0);
   transition: transform 0.22s ease;
@@ -437,7 +445,8 @@ body {
 
 .capital-row:hover::before,
 .capital-row:focus-visible::before {
-  transform: scaleX(1);
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .capital-row:hover .capital-row__sub,
@@ -541,9 +550,13 @@ body[data-mode="light"] .hero-cycle-label.is-night {
   z-index: 20;
   min-width: 164px;
   padding: 10px 13px;
-  background: var(--block-bg);
-  color: var(--block-fg);
-  box-shadow: 0 14px 34px rgba(2, 6, 23, 0.34);
+  border-radius: 10px;
+  background: var(--surface-strong);
+  border: 1px solid var(--hairline-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.22);
 }
 
 .globe-tooltip__title {
@@ -563,7 +576,7 @@ body[data-mode="light"] .hero-cycle-label.is-night {
 .globe-tooltip__sub {
   margin-top: 2px;
   font-size: 0.7rem;
-  color: var(--block-muted);
+  color: var(--text-muted);
 }
 
 /* Immersive Full-Stage 3D Globe Mode */
@@ -635,12 +648,14 @@ body.is-globe-explore .globe-stage {
 .hour-slot::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 2px 0;
   z-index: -1;
+  border-radius: 9px;
   background: var(--block-bg);
-  transform: scaleY(0);
-  transform-origin: bottom;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  border: 1px solid var(--block-border);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
 .hour-slot.is-now::after {
@@ -658,7 +673,8 @@ body.is-globe-explore .globe-stage {
 }
 
 .hour-slot:hover::before {
-  transform: scaleY(1);
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .hour-slot:hover .hour-slot__time {
@@ -739,12 +755,13 @@ body.is-globe-explore .globe-stage {
 .forecast-row::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 2px 0;
   z-index: -1;
+  border-radius: 8px;
   background: var(--block-bg);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
 }
 
 .forecast-row:hover,
@@ -757,7 +774,8 @@ body.is-globe-explore .globe-stage {
 .forecast-row:hover::before,
 .forecast-row:focus-visible::before,
 .forecast-day.is-highlighted .forecast-row::before {
-  transform: scaleX(1);
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .forecast-row:hover .forecast-row__cal,
@@ -879,7 +897,9 @@ body.is-globe-explore .globe-stage {
 
 .compare-tile__cta {
   display: inline-block;
-  padding: 2px 7px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.68rem;
   font-weight: 700;
@@ -887,11 +907,12 @@ body.is-globe-explore .globe-stage {
   letter-spacing: 0.12em;
   color: var(--text-muted);
   background: transparent;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .compare-tile:hover .compare-tile__cta {
   background: var(--block-bg);
+  border-color: var(--block-border);
   color: var(--block-fg);
 }
 
