@@ -3,12 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atlas Weather — Real-Time World Capitals &amp; 10-Day Forecast</title>
-  <meta name="description" content="Real-time weather conditions and 10-day forecasts for 10 major world capital cities powered by live meteorological data." />
+  <title>Atlas Weather — Interactive 3D World Capitals &amp; 10-Day Forecast</title>
+  <meta name="description" content="Interactive 3D real-time weather atlas and 10-day forecasts for 10 major world capital cities powered by Open-Meteo and Three.js." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (Zero-Build CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
   <link rel="stylesheet" href="styles.css" />
+
   <script type="importmap">
     {
       "imports": {
@@ -17,7 +35,7 @@
     }
   </script>
 </head>
-<body data-theme="clear-day" data-mode="dark">
+<body data-theme="clear-day" data-mode="dark" class="antialiased selection:bg-sky-400/30">
   <!-- Dynamic Ambient Atmosphere -->
   <div class="atmosphere" aria-hidden="true">
     <div class="atmosphere__glow atmosphere__glow--1"></div>
@@ -25,279 +43,350 @@
     <canvas id="weather-canvas" class="atmosphere__canvas"></canvas>
   </div>
 
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="11" stroke="currentColor" stroke-width="1.8" opacity="0.45"/>
-            <ellipse cx="14" cy="14" rx="5.5" ry="11" stroke="currentColor" stroke-width="1.6" opacity="0.7"/>
-            <path d="M3.5 14H24.5" stroke="currentColor" stroke-width="1.6" opacity="0.7"/>
-            <circle cx="19.5" cy="8.5" r="3.2" fill="#FBBF24"/>
+  <!-- Main Editorial Shell -->
+  <div class="relative z-10 mx-auto flex min-h-screen max-w-[1480px] flex-col px-5 pb-10 pt-5 sm:px-8 lg:px-10">
+    <!-- Minimal Editorial Masthead (Zero Blocky Bars) -->
+    <header class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-[var(--hairline)] pb-5">
+      <div class="flex items-center gap-4">
+        <div class="brand-mark flex h-9 w-9 items-center justify-center" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" class="h-7 w-7">
+            <circle cx="14" cy="14" r="11" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+            <ellipse cx="14" cy="14" rx="5.2" ry="11" stroke="currentColor" stroke-width="1.4" opacity="0.75"/>
+            <path d="M3.5 14H24.5" stroke="currentColor" stroke-width="1.4" opacity="0.75"/>
+            <circle cx="19.5" cy="8.5" r="3" fill="#FBBF24"/>
           </svg>
         </div>
-        <div>
-          <h1 class="brand__title">Atlas Weather</h1>
-          <p class="brand__subtitle">10 World Capitals • Live Telemetry &amp; 10-Day Forecast</p>
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h1 class="font-display text-lg font-extrabold tracking-tight text-[var(--text)]">Atlas Weather</h1>
+          <div class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[var(--text-muted)]" id="live-status" title="Live data from Open-Meteo">
+            <span class="live-dot" id="live-dot"></span>
+            <span id="last-updated">Connecting…</span>
+          </div>
         </div>
       </div>
 
-      <div class="topbar__controls">
-        <div class="live-status" id="live-status" title="Live data from Open-Meteo">
-          <span class="live-dot" id="live-dot"></span>
-          <span id="last-updated">Connecting…</span>
-        </div>
-
-        <div class="segmented" role="tablist" aria-label="View mode">
-          <button type="button" class="segmented__btn is-active" id="view-detail-btn" role="tab" aria-selected="true">
-            City Focus
+      <!-- Pure Typographic Word-Action Navigation (Hover -> Solid Clickable Block) -->
+      <nav class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Primary controls">
+        <div class="flex items-center gap-1" role="tablist" aria-label="View mode">
+          <button type="button" class="word-action is-active" id="view-detail-btn" role="tab" aria-selected="true">
+            <span class="word-action__text">Focus</span>
           </button>
-          <button type="button" class="segmented__btn" id="view-compare-btn" role="tab" aria-selected="false">
-            All 10 Overview
+          <button type="button" class="word-action" id="view-compare-btn" role="tab" aria-selected="false">
+            <span class="word-action__text">Overview</span>
+          </button>
+          <button type="button" class="word-action" id="view-globe-btn" role="tab" aria-selected="false" title="Immersive 3D Earth view (G)">
+            <span class="word-action__text">3D Globe</span>
           </button>
         </div>
 
-        <div class="segmented" role="group" aria-label="Temperature unit">
-          <button type="button" class="segmented__btn is-active" id="unit-c-btn" aria-pressed="true">°C</button>
-          <button type="button" class="segmented__btn" id="unit-f-btn" aria-pressed="false">°F</button>
+        <span class="hidden h-3.5 w-px bg-[var(--hairline-strong)] sm:inline-block" aria-hidden="true"></span>
+
+        <div class="flex items-center gap-0.5" role="group" aria-label="Temperature unit">
+          <button type="button" class="word-action word-action--mono is-active" id="unit-c-btn" aria-pressed="true">
+            <span class="word-action__text">°C</span>
+          </button>
+          <span class="text-[var(--text-dim)] select-none">/</span>
+          <button type="button" class="word-action word-action--mono" id="unit-f-btn" aria-pressed="false">
+            <span class="word-action__text">°F</span>
+          </button>
         </div>
 
-        <div class="segmented" role="group" aria-label="Color theme mode">
-          <button type="button" class="segmented__btn segmented__btn--icon" id="mode-light-btn" aria-pressed="false" title="Switch to Light Mode (T)">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <circle cx="10" cy="10" r="3.6" />
-              <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+        <span class="hidden h-3.5 w-px bg-[var(--hairline-strong)] sm:inline-block" aria-hidden="true"></span>
+
+        <div class="flex items-center gap-0.5" role="group" aria-label="Color appearance mode">
+          <button type="button" class="word-action" id="mode-light-btn" aria-pressed="false" title="Light Mode (T)">
+            <span class="word-action__text">Light</span>
+          </button>
+          <span class="text-[var(--text-dim)] select-none">/</span>
+          <button type="button" class="word-action is-active" id="mode-dark-btn" aria-pressed="true" title="Dark Mode (T)">
+            <span class="word-action__text">Dark</span>
+          </button>
+        </div>
+
+        <span class="hidden h-3.5 w-px bg-[var(--hairline-strong)] sm:inline-block" aria-hidden="true"></span>
+
+        <button type="button" class="word-action word-action--mono" id="refresh-btn" title="Refresh live weather now" aria-label="Refresh live weather">
+          <span class="word-action__text inline-flex items-center gap-1.5">
+            <svg class="refresh-svg h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.7-4.38" />
+              <path d="M16.5 3.5v3.2h-3.2" />
             </svg>
-            <span>Light</span>
-          </button>
-          <button type="button" class="segmented__btn segmented__btn--icon is-active" id="mode-dark-btn" aria-pressed="true" title="Switch to Dark Mode (T)">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M16.2 12.6A6.5 6.5 0 0 1 7.4 3.8a6.8 6.8 0 1 0 8.8 8.8Z" />
-            </svg>
-            <span>Dark</span>
-          </button>
-        </div>
-
-        <button type="button" class="icon-btn" id="refresh-btn" title="Refresh live weather now" aria-label="Refresh live weather">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16.5 10a6.5 6.5 0 1 1-1.7-4.38" />
-            <path d="M16.5 3.5v3.2h-3.2" />
-          </svg>
+            <span>Sync</span>
+          </span>
         </button>
-      </div>
+      </nav>
     </header>
 
-    <!-- Error Banner (hidden by default) -->
-    <div class="error-banner" id="error-banner" role="alert" hidden>
+    <!-- Minimal Hairline Error Ribbon -->
+    <div class="error-ribbon mt-4 flex items-center justify-between gap-4 border-y border-rose-400/40 py-2.5 text-sm" id="error-banner" role="alert" hidden>
       <span id="error-message">Unable to fetch live weather data.</span>
-      <button type="button" class="error-banner__retry" id="error-retry-btn">Retry</button>
+      <button type="button" class="word-action" id="error-retry-btn">
+        <span class="word-action__text">Retry</span>
+      </button>
     </div>
 
-    <!-- Detail View (Sidebar + Active Capital Dashboard) -->
-    <main class="workspace" id="detail-view">
-      <!-- Left Rail: 10 Major Capitals -->
-      <aside class="capitals-rail" aria-label="Major World Capital Cities">
-        <div class="rail-header">
-          <h2 class="rail-header__title">World Capitals</h2>
-          <span class="rail-header__count">10 Live</span>
+    <!-- ====================================================================
+         DETAIL & IMMERSIVE 3D GLOBE WORKSPACE
+         ==================================================================== -->
+    <main class="mt-7 grid flex-1 grid-cols-1 gap-10 lg:grid-cols-12" id="detail-view">
+      <!-- Borderless Editorial Capitals Index (Left Column) -->
+      <aside class="lg:col-span-3 lg:border-r lg:border-[var(--hairline)] lg:pr-7" id="capitals-rail" aria-label="Major World Capital Cities">
+        <div class="lg:sticky lg:top-7">
+          <div class="flex items-baseline justify-between pb-3">
+            <h2 class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">Capitals Index</h2>
+            <span class="font-mono text-[11px] text-[var(--accent)]">10 Live</span>
+          </div>
+
+          <!-- Underline-only minimal search -->
+          <div class="relative mb-4 border-b border-[var(--hairline-strong)] focus-within:border-[var(--accent)] transition-colors">
+            <input
+              type="search"
+              id="city-filter"
+              class="w-full bg-transparent py-2 pr-6 text-sm text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none"
+              placeholder="Filter capitals or countries…"
+              aria-label="Filter capital cities"
+            />
+            <svg class="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-dim)]" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5" />
+              <path d="M13.5 13.5L17 17" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <ul class="divide-y divide-[var(--hairline)]" id="capitals-list" role="listbox" aria-label="Select a capital city">
+            <!-- Populated dynamically -->
+          </ul>
         </div>
-        <div class="rail-search">
-          <svg class="rail-search__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="9" cy="9" r="6" />
-            <path d="M13.5 13.5L17 17" stroke-linecap="round" />
-          </svg>
-          <input type="search" id="city-filter" class="rail-search__input" placeholder="Filter capitals or countries…" aria-label="Filter capital cities" />
-        </div>
-        <ul class="capitals-list" id="capitals-list" role="listbox" aria-label="Select a capital city">
-          <!-- Populated dynamically -->
-        </ul>
       </aside>
 
-      <!-- Right Panel: Active Capital Real-Time & 10-Day Forecast -->
-      <section class="detail-panel" id="detail-panel" aria-live="polite">
-        <!-- Hero Card -->
-        <article class="card hero-card" id="hero-card">
-          <div class="hero-card__top">
-            <div class="hero-location">
-              <div class="hero-badges">
-                <span class="badge badge--region" id="hero-region">—</span>
-                <span class="badge badge--cycle" id="hero-cycle">—</span>
-              </div>
-              <h2 class="hero-city" id="hero-city">Loading…</h2>
-              <p class="hero-country" id="hero-country">—</p>
-              <p class="hero-clock" id="hero-clock">--:--:--</p>
-            </div>
-
-            <div class="hero-reading">
-              <div class="hero-icon" id="hero-icon" aria-hidden="true"></div>
-              <div class="hero-temp-wrap">
-                <div class="hero-temp" id="hero-temp">--°</div>
-                <div class="hero-condition" id="hero-condition">Fetching live telemetry…</div>
-                <div class="hero-meta" id="hero-meta">Feels like --° • H: --° • L: --°</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Daylight Progress Bar -->
-          <div class="daylight-strip" id="daylight-strip">
-            <div class="daylight-strip__item">
-              <span class="daylight-strip__label">Sunrise</span>
-              <span class="daylight-strip__value" id="hero-sunrise">--:--</span>
-            </div>
-            <div class="daylight-arc-wrap" aria-hidden="true">
-              <div class="daylight-track">
-                <div class="daylight-fill" id="daylight-fill"></div>
-                <div class="daylight-sun" id="daylight-sun"></div>
-              </div>
-              <span class="daylight-duration" id="daylight-duration">—</span>
-            </div>
-            <div class="daylight-strip__item daylight-strip__item--right">
-              <span class="daylight-strip__label">Sunset</span>
-              <span class="daylight-strip__value" id="hero-sunset">--:--</span>
-            </div>
-          </div>
-        </article>
-
-        <!-- Interactive 3D Weather Globe (Three.js) -->
-        <article class="card section-card globe-card" id="globe-card">
-          <div class="section-header globe-header">
+      <!-- Right Editorial Stage -->
+      <section class="flex min-w-0 flex-col gap-10 lg:col-span-9" id="detail-panel" aria-live="polite">
+        <!-- Hero + Floating Three.js 3D Globe Composition -->
+        <div class="grid grid-cols-1 items-center gap-8 xl:grid-cols-12" id="hero-stage">
+          <!-- Left: Editorial Hero Typography & Curved Solar Horizon -->
+          <div class="flex flex-col justify-between xl:col-span-6" id="hero-card">
             <div>
-              <h3 class="section-title">Interactive 3D Weather Globe</h3>
-              <p class="section-subtitle">Drag to orbit • Scroll to zoom • Click any glowing capital marker to fly there</p>
+              <div class="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em]">
+                <span class="text-[var(--accent)]" id="hero-region">—</span>
+                <span class="text-[var(--text-dim)]">/</span>
+                <span class="hero-cycle-label text-[var(--accent-warm)]" id="hero-cycle">—</span>
+              </div>
+
+              <h2 class="mt-2 font-display text-4xl font-extrabold tracking-tight text-[var(--text)] sm:text-5xl" id="hero-city">Loading…</h2>
+              <p class="mt-1.5 text-sm text-[var(--text-muted)]" id="hero-country">—</p>
+              <p class="mt-1 font-mono text-xs text-[var(--text-clock)]" id="hero-clock">--:--:--</p>
+
+              <!-- Monumental Reading -->
+              <div class="mt-7 flex items-center gap-5">
+                <div class="hero-icon h-20 w-20 shrink-0 sm:h-24 sm:w-24" id="hero-icon" aria-hidden="true"></div>
+                <div>
+                  <div class="font-display text-6xl font-extrabold leading-none tracking-tighter text-[var(--text)] sm:text-7xl" id="hero-temp">--°</div>
+                  <div class="mt-2 text-base font-semibold text-[var(--text-strong)]" id="hero-condition">Fetching live telemetry…</div>
+                  <div class="mt-0.5 font-mono text-xs text-[var(--text-muted)]" id="hero-meta">Feels like --° • H: --° • L: --°</div>
+                </div>
+              </div>
             </div>
-            <div class="globe-controls" role="group" aria-label="3D Globe controls">
-              <button type="button" class="globe-ctrl-btn is-active" id="globe-spin-btn" aria-pressed="true" title="Toggle auto-rotation">
-                Auto-Spin
-              </button>
-              <button type="button" class="globe-ctrl-btn" id="globe-reset-btn" title="Center camera on selected capital">
-                Center
-              </button>
-              <button type="button" class="globe-ctrl-btn globe-ctrl-btn--sq" id="globe-zoom-in-btn" title="Zoom in" aria-label="Zoom in">+</button>
-              <button type="button" class="globe-ctrl-btn globe-ctrl-btn--sq" id="globe-zoom-out-btn" title="Zoom out" aria-label="Zoom out">−</button>
-              <button type="button" class="globe-ctrl-btn" id="globe-expand-btn" aria-pressed="false" title="Toggle expanded globe height">
-                Expand
-              </button>
+
+            <!-- Creative Curved SVG Solar Daylight Horizon Arc -->
+            <div class="mt-7 border-t border-[var(--hairline)] pt-5" id="daylight-strip">
+              <div class="flex items-end justify-between gap-4">
+                <div>
+                  <div class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Sunrise</div>
+                  <div class="mt-0.5 font-mono text-sm font-semibold text-[var(--text)]" id="hero-sunrise">--:--</div>
+                </div>
+
+                <div class="flex flex-1 flex-col items-center">
+                  <svg viewBox="0 0 220 54" class="h-12 w-full max-w-[230px] overflow-visible" aria-hidden="true">
+                    <path d="M 14 48 A 96 40 0 0 1 206 48" fill="none" stroke="var(--track-bg)" stroke-width="2" stroke-dasharray="3 4"/>
+                    <path id="daylight-arc-fill" d="M 14 48 A 96 40 0 0 1 206 48" fill="none" stroke="url(#solarGrad)" stroke-width="2.6" stroke-linecap="round"/>
+                    <defs>
+                      <linearGradient id="solarGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stop-color="#fbbf24"/>
+                        <stop offset="100%" stop-color="#f97316"/>
+                      </linearGradient>
+                    </defs>
+                    <circle id="daylight-sun-glow" cx="14" cy="48" r="10" fill="rgba(251, 191, 36, 0.25)"/>
+                    <circle id="daylight-sun-dot" cx="14" cy="48" r="4.8" fill="#fde047" stroke="#ffffff" stroke-width="1.6"/>
+                  </svg>
+                  <span class="-mt-1 font-mono text-[11px] text-[var(--text-muted)]" id="daylight-duration">—</span>
+                </div>
+
+                <div class="text-right">
+                  <div class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Sunset</div>
+                  <div class="mt-0.5 font-mono text-sm font-semibold text-[var(--text)]" id="hero-sunset">--:--</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="globe-stage-wrap" id="globe-stage-wrap">
-            <div class="globe-stage" id="globe-stage" aria-label="Interactive 3D globe showing 10 world capitals"></div>
-            <div class="globe-tooltip" id="globe-tooltip" hidden></div>
-            <div class="globe-legend" aria-label="Marker temperature color legend">
-              <span class="globe-legend__item"><span class="globe-dot" style="background:#60a5fa"></span>Cold</span>
-              <span class="globe-legend__item"><span class="globe-dot" style="background:#38bdf8"></span>Cool</span>
-              <span class="globe-legend__item"><span class="globe-dot" style="background:#34d399"></span>Mild</span>
-              <span class="globe-legend__item"><span class="globe-dot" style="background:#fbbf24"></span>Warm</span>
-              <span class="globe-legend__item"><span class="globe-dot" style="background:#fb7185"></span>Hot</span>
+          <!-- Right: Borderless Sculptural Interactive Three.js 3D Globe -->
+          <div class="relative flex flex-col xl:col-span-6" id="globe-panel">
+            <!-- Minimal floating HUD shown in Fullscreen 3D Globe view -->
+            <div class="globe-explore-hud pointer-events-none absolute left-4 top-4 z-10 flex flex-col gap-1" id="globe-explore-hud" hidden>
+              <span class="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--accent)]">Interactive 3D Earth</span>
+              <span class="font-display text-2xl font-extrabold text-[var(--text)]" id="globe-hud-city">—</span>
+              <span class="font-mono text-xs text-[var(--text-muted)]" id="globe-hud-meta">Drag to orbit • Click any glowing beacon</span>
+            </div>
+
+            <div class="globe-stage-wrap relative" id="globe-stage-wrap">
+              <div class="globe-stage" id="globe-stage" aria-label="Interactive 3D globe showing 10 world capitals"></div>
+              <div class="globe-tooltip" id="globe-tooltip" hidden></div>
+            </div>
+
+            <!-- Pure Word-Action 3D Globe Controls (No Blocky Buttons) -->
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2.5">
+              <div class="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#60a5fa]"></span>Cold</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#34d399]"></span>Mild</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#fbbf24]"></span>Warm</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#fb7185]"></span>Hot</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="3D Globe controls">
+                <button type="button" class="word-action word-action--sm is-active" id="globe-spin-btn" aria-pressed="true">
+                  <span class="word-action__text">Spin</span>
+                </button>
+                <button type="button" class="word-action word-action--sm" id="globe-reset-btn">
+                  <span class="word-action__text">Center</span>
+                </button>
+                <button type="button" class="word-action word-action--sm word-action--mono" id="globe-zoom-in-btn" aria-label="Zoom in">
+                  <span class="word-action__text">+</span>
+                </button>
+                <button type="button" class="word-action word-action--sm word-action--mono" id="globe-zoom-out-btn" aria-label="Zoom out">
+                  <span class="word-action__text">−</span>
+                </button>
+                <button type="button" class="word-action word-action--sm" id="globe-expand-btn" aria-pressed="false">
+                  <span class="word-action__text">Fullscreen</span>
+                </button>
+              </div>
             </div>
           </div>
-        </article>
-
-        <!-- Real-Time Telemetry Metrics -->
-        <div class="metrics-grid" id="metrics-grid">
-          <article class="card metric-card">
-            <span class="metric-card__label">Humidity</span>
-            <strong class="metric-card__value" id="metric-humidity">--%</strong>
-            <span class="metric-card__sub" id="metric-humidity-sub">—</span>
-          </article>
-          <article class="card metric-card">
-            <span class="metric-card__label">Wind</span>
-            <div class="metric-wind-row">
-              <strong class="metric-card__value" id="metric-wind">--</strong>
-              <span class="wind-compass" id="metric-wind-arrow" aria-hidden="true">↑</span>
-            </div>
-            <span class="metric-card__sub" id="metric-wind-sub">—</span>
-          </article>
-          <article class="card metric-card">
-            <span class="metric-card__label">Pressure</span>
-            <strong class="metric-card__value" id="metric-pressure">-- hPa</strong>
-            <span class="metric-card__sub" id="metric-pressure-sub">—</span>
-          </article>
-          <article class="card metric-card">
-            <span class="metric-card__label">UV Index (Max)</span>
-            <strong class="metric-card__value" id="metric-uv">--</strong>
-            <span class="metric-card__sub" id="metric-uv-sub">—</span>
-          </article>
-          <article class="card metric-card">
-            <span class="metric-card__label">Cloud Cover</span>
-            <strong class="metric-card__value" id="metric-clouds">--%</strong>
-            <span class="metric-card__sub" id="metric-clouds-sub">—</span>
-          </article>
-          <article class="card metric-card">
-            <span class="metric-card__label">Precipitation</span>
-            <strong class="metric-card__value" id="metric-precip">-- mm</strong>
-            <span class="metric-card__sub" id="metric-precip-sub">—</span>
-          </article>
         </div>
 
-        <!-- Next 24 Hours Strip -->
-        <article class="card section-card">
-          <div class="section-header">
-            <div>
-              <h3 class="section-title">Next 24 Hours</h3>
-              <p class="section-subtitle">Hourly local temperature &amp; precipitation outlook</p>
-            </div>
-          </div>
-          <div class="hourly-strip" id="hourly-strip">
-            <!-- Populated dynamically -->
-          </div>
-        </article>
+        <!-- Secondary Detail Telemetry Wrapper (Hidden during Fullscreen 3D Globe Explore Mode) -->
+        <div class="flex flex-col gap-10" id="detail-telemetry">
+          <!-- Architectural Hairline Telemetry Strip (Cursor-Spotlight Cells) -->
+          <section aria-label="Live weather metrics">
+            <div class="grid grid-cols-2 border-y border-[var(--hairline)] sm:grid-cols-3 xl:grid-cols-6" id="metrics-grid">
+              <article class="spotlight-cell metric-cell border-b border-r border-[var(--hairline)] p-4 sm:border-b-0 xl:border-b-0">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Humidity</span>
+                <strong class="mt-2 block font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-humidity">--%</strong>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-humidity-sub">—</span>
+              </article>
 
-        <!-- 10-Day Forecast Section -->
-        <article class="card section-card forecast-card">
-          <div class="section-header">
-            <div>
-              <h3 class="section-title">10-Day Forecast</h3>
-              <p class="section-subtitle" id="forecast-subtitle">Daily highs, lows, precipitation &amp; expandable details</p>
-            </div>
-            <div class="chart-legend" aria-hidden="true">
-              <span class="legend-item"><span class="legend-swatch legend-swatch--high"></span>High</span>
-              <span class="legend-item"><span class="legend-swatch legend-swatch--low"></span>Low</span>
-            </div>
-          </div>
+              <article class="spotlight-cell metric-cell border-b border-[var(--hairline)] p-4 sm:border-b-0 sm:border-r">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Wind</span>
+                <div class="mt-2 flex items-center gap-2">
+                  <strong class="font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-wind">--</strong>
+                  <span class="wind-compass inline-flex h-5 w-5 items-center justify-center text-sm font-bold text-[var(--accent)]" id="metric-wind-arrow" aria-hidden="true">↑</span>
+                </div>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-wind-sub">—</span>
+              </article>
 
-          <!-- 10-Day Temperature Trend Chart -->
-          <div class="trend-chart-wrap" id="trend-chart-wrap">
-            <!-- SVG Chart populated dynamically -->
-          </div>
+              <article class="spotlight-cell metric-cell border-b border-r border-[var(--hairline)] p-4 sm:border-b-0 sm:border-r-0 xl:border-r">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Pressure</span>
+                <strong class="mt-2 block font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-pressure">-- hPa</strong>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-pressure-sub">—</span>
+              </article>
 
-          <!-- 10-Day Interactive Rows -->
-          <div class="forecast-list" id="forecast-list">
-            <!-- Populated dynamically -->
-          </div>
-        </article>
+              <article class="spotlight-cell metric-cell border-b border-[var(--hairline)] p-4 sm:border-b-0 sm:border-r sm:border-t xl:border-t-0">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">UV Peak</span>
+                <strong class="mt-2 block font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-uv">--</strong>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-uv-sub">—</span>
+              </article>
+
+              <article class="spotlight-cell metric-cell border-r border-[var(--hairline)] p-4 sm:border-t xl:border-t-0">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Cloud Cover</span>
+                <strong class="mt-2 block font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-clouds">--%</strong>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-clouds-sub">—</span>
+              </article>
+
+              <article class="spotlight-cell metric-cell p-4 sm:border-t xl:border-t-0">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Precipitation</span>
+                <strong class="mt-2 block font-display text-2xl font-bold tracking-tight text-[var(--text)]" id="metric-precip">-- mm</strong>
+                <span class="mt-1 block truncate text-xs text-[var(--text-muted)]" id="metric-precip-sub">—</span>
+              </article>
+            </div>
+          </section>
+
+          <!-- Next 24 Hours Editorial Ribbon -->
+          <section>
+            <div class="mb-4 flex items-baseline justify-between gap-4">
+              <div>
+                <h3 class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">Next 24 Hours</h3>
+                <p class="mt-1 text-xs text-[var(--text-dim)]">Hover any hour to inspect • Scroll horizontally</p>
+              </div>
+            </div>
+            <div class="hourly-strip flex gap-1 overflow-x-auto border-y border-[var(--hairline)] py-2" id="hourly-strip">
+              <!-- Populated dynamically -->
+            </div>
+          </section>
+
+          <!-- 10-Day Interactive Forecast -->
+          <section>
+            <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h3 class="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">10-Day Forecast</h3>
+                <p class="mt-1 text-xs text-[var(--text-dim)]" id="forecast-subtitle">Hover chart or rows to cross-highlight • Click any day to expand telemetry</p>
+              </div>
+              <div class="flex items-center gap-4 font-mono text-[11px] text-[var(--text-muted)]" aria-hidden="true">
+                <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-3.5 bg-[#fb923c]"></span>High</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-3.5 bg-[#38bdf8]"></span>Low</span>
+              </div>
+            </div>
+
+            <!-- Interactive SVG Dual-Curve Chart -->
+            <div class="trend-chart-wrap mb-4 overflow-x-auto border-y border-[var(--hairline)] py-3" id="trend-chart-wrap">
+              <!-- SVG Chart populated dynamically -->
+            </div>
+
+            <!-- Borderless Hairline Expandable 10-Day Rows -->
+            <div class="divide-y divide-[var(--hairline)]" id="forecast-list">
+              <!-- Populated dynamically -->
+            </div>
+          </section>
+        </div>
       </section>
     </main>
 
-    <!-- All 10 Capitals Comparison View -->
-    <main class="compare-view" id="compare-view" hidden>
-      <div class="compare-toolbar">
+    <!-- ====================================================================
+         ALL 10 CAPITALS EDITORIAL OVERVIEW
+         ==================================================================== -->
+    <main class="mt-7 flex flex-1 flex-col gap-7" id="compare-view" hidden>
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--hairline)] pb-5">
         <div>
-          <h2 class="section-title">Global Capitals Live Board</h2>
-          <p class="section-subtitle">Real-time side-by-side conditions &amp; 10-day temperature outlook across all 10 capitals</p>
+          <h2 class="font-display text-3xl font-extrabold tracking-tight text-[var(--text)]">Global Capitals Board</h2>
+          <p class="mt-1 text-sm text-[var(--text-muted)]">Side-by-side live telemetry &amp; 10-day temperature curves across all 10 capitals</p>
         </div>
-        <div class="sort-group">
-          <label for="compare-sort" class="sort-label">Sort by</label>
-          <select id="compare-sort" class="sort-select">
-            <option value="default">Featured Order</option>
-            <option value="temp-desc">Warmest First</option>
-            <option value="temp-asc">Coldest First</option>
-            <option value="wind-desc">Windiest First</option>
-            <option value="humidity-desc">Most Humid First</option>
-            <option value="name-asc">Alphabetical (A–Z)</option>
-          </select>
+
+        <!-- Word-Action Sort Bar (Replaces Blocky Select Dropdown) -->
+        <div class="flex flex-wrap items-center gap-1 text-xs" id="compare-sort-bar" role="group" aria-label="Sort capitals by">
+          <span class="mr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-dim)]">Sort:</span>
+          <button type="button" class="word-action word-action--sm is-active" data-sort="default" aria-pressed="true"><span class="word-action__text">Featured</span></button>
+          <button type="button" class="word-action word-action--sm" data-sort="temp-desc" aria-pressed="false"><span class="word-action__text">Warmest</span></button>
+          <button type="button" class="word-action word-action--sm" data-sort="temp-asc" aria-pressed="false"><span class="word-action__text">Coldest</span></button>
+          <button type="button" class="word-action word-action--sm" data-sort="wind-desc" aria-pressed="false"><span class="word-action__text">Windiest</span></button>
+          <button type="button" class="word-action word-action--sm" data-sort="humidity-desc" aria-pressed="false"><span class="word-action__text">Humid</span></button>
+          <button type="button" class="word-action word-action--sm" data-sort="name-asc" aria-pressed="false"><span class="word-action__text">A–Z</span></button>
         </div>
       </div>
 
-      <div class="compare-grid" id="compare-grid">
+      <div class="grid grid-cols-1 gap-px bg-[var(--hairline)] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" id="compare-grid">
         <!-- Populated dynamically -->
       </div>
     </main>
 
-    <footer class="app-footer">
-      <span>Live meteorological observations &amp; 10-day forecasts by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
-      <span>Auto-refreshes every 5 min • Press <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> for capitals • <kbd>T</kbd> for Light/Dark</span>
+    <!-- Minimal Architectural Footer -->
+    <footer class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--hairline)] pt-5 text-xs text-[var(--text-muted)]">
+      <span>
+        Live telemetry by
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="word-action word-action--inline">
+          <span class="word-action__text">Open-Meteo</span>
+        </a>
+        • 3D WebGL by Three.js
+      </span>
+      <span class="font-mono text-[11px]">
+        Auto-sync 5m • Keys: 1–9, 0 capitals • T light/dark • G 3D globe
+      </span>
     </footer>
   </div>
 

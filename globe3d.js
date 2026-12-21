@@ -1,16 +1,15 @@
 /**
- * Interactive Three.js 3D Global Weather Atlas
- * - Procedural dual-mode (Dark / Light) Earth canvas texture with world continents & graticule
- * - Real-time UTC solar lighting + custom GLSL Fresnel atmospheric halo
- * - Orbiting cloud sphere & 3D weather particle field matching the active city's live weather
- * - 10 clickable, hoverable temperature-coded 3D capital markers with animated flight arcs
- * - Smooth drag-to-orbit with inertia, wheel/button zoom, and spherical fly-to transitions
+ * Interactive Three.js 3D Global Weather Stage
+ * - Full-viewport / interactive WebGL Earth with procedural Light & Dark cartographic textures
+ * - Real-time UTC solar lighting + orbiting 3D Sun/Moon celestial body + Fresnel atmosphere shader
+ * - Drifting cloud shell + 3D volumetric weather particles (rain, storm + lightning pulse, snow, stars, clouds, solar motes)
+ * - 10 clickable, hoverable temperature-coded 3D capital beacons with sidebar hover sync & geodesic flight arcs
+ * - Smooth camera framing presets ('focus', 'overview', 'explore'), drag-to-orbit inertia, wheel zoom, and subtle mouse parallax
  */
 
 const DEG2RAD = Math.PI / 180;
 const GLOBE_RADIUS = 1;
 
-// Simplified accurate world landmass polygons ([lon, lat] pairs) for procedural crisp Earth map
 const WORLD_POLYGONS = [
   // North America
   [[-168,66],[-162,70],[-140,70],[-125,70],[-105,69],[-92,63],[-82,63],[-79,52],[-64,60],[-56,52],[-60,46],[-67,45],[-70,42],[-75,35],[-81,25],[-83,30],[-90,29],[-97,26],[-97,19],[-88,21],[-84,10],[-78,8],[-84,9],[-92,15],[-105,20],[-110,24],[-117,32],[-124,40],[-124,49],[-135,57],[-152,60],[-162,55],[-166,60]],
@@ -26,11 +25,11 @@ const WORLD_POLYGONS = [
   [[-17,15],[-13,28],[-6,36],[10,37],[12,33],[25,32],[33,31],[38,22],[43,12],[51,12],[49,5],[41,-2],[40,-11],[35,-24],[28,-33],[18,-35],[15,-26],[12,-16],[12,-6],[9,4],[2,6],[-8,5],[-15,11]],
   // Madagascar
   [[44,-25],[47,-25],[50,-15],[49,-12],[44,-18]],
-  // Asia (mainland)
+  // Asia
   [[27,41],[36,37],[35,31],[40,21],[44,13],[53,16],[59,22],[56,26],[49,30],[60,25],[68,24],[73,19],[77,8],[81,16],[88,22],[93,21],[98,16],[100,7],[104,2],[105,10],[109,13],[108,21],[116,23],[121,25],[122,31],[120,36],[124,40],[129,35],[130,42],[135,44],[141,52],[138,56],[150,60],[162,60],[170,66],[180,68],[160,70],[135,72],[105,76],[82,73],[68,70],[60,68],[60,55],[48,47],[40,43],[36,41]],
   // Japan
   [[130,31],[132,33],[136,34],[140,36],[141,40],[145,44],[141,45],[140,41],[137,37],[132,35]],
-  // Southeast Asia Islands (Sumatra / Java / Borneo / Philippines)
+  // SE Asia islands
   [[95,5],[105,-5],[103,-6],[95,2]],
   [[106,-6],[115,-8],[114,-9],[106,-7]],
   [[109,1],[115,6],[119,5],[118,-3],[112,-3]],
@@ -46,10 +45,11 @@ const WORLD_POLYGONS = [
 function latLonToVec3(THREE, lat, lon, radius = GLOBE_RADIUS) {
   const phi = (90 - lat) * DEG2RAD;
   const theta = (lon + 180) * DEG2RAD;
-  const x = -radius * Math.sin(phi) * Math.cos(theta);
-  const y = radius * Math.cos(phi);
-  const z = radius * Math.sin(phi) * Math.sin(theta);
-  return new THREE.Vector3(x, y, z);
+  return new THREE.Vector3(
+    -radius * Math.sin(phi) * Math.cos(theta),
+    radius * Math.cos(phi),
+    radius * Math.sin(phi) * Math.sin(theta)
+  );
 }
 
 function tempToHex(tempC) {
@@ -61,12 +61,12 @@ function tempToHex(tempC) {
   return 0xfb7185;
 }
 
-function themeToHaloColor(theme, isLight) {
+function themeToHaloColor(theme) {
   switch (theme) {
     case 'clear-day':
-      return isLight ? 0x38bdf8 : 0x38bdf8;
+      return 0x38bdf8;
     case 'clear-night':
-      return isLight ? 0x6366f1 : 0x818cf8;
+      return 0x818cf8;
     case 'cloudy-day':
     case 'cloudy-night':
       return 0x94a3b8;
@@ -90,54 +90,50 @@ function createEarthTexture(THREE, mode) {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-
   const isLight = mode === 'light';
 
-  // Ocean gradient
   const ocean = ctx.createLinearGradient(0, 0, 0, h);
   if (isLight) {
-    ocean.addColorStop(0, '#bae6fd');
-    ocean.addColorStop(0.5, '#7dd3fc');
-    ocean.addColorStop(1, '#bae6fd');
+    ocean.addColorStop(0, '#c7e8fd');
+    ocean.addColorStop(0.5, '#93d5fb');
+    ocean.addColorStop(1, '#c7e8fd');
   } else {
-    ocean.addColorStop(0, '#091830');
-    ocean.addColorStop(0.5, '#0c2344');
-    ocean.addColorStop(1, '#071428');
+    ocean.addColorStop(0, '#071326');
+    ocean.addColorStop(0.5, '#0b1e3b');
+    ocean.addColorStop(1, '#061021');
   }
   ctx.fillStyle = ocean;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle lat/lon graticule grid
-  ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.16)' : 'rgba(56, 189, 248, 0.11)';
+  // Subtle architectural graticule
+  ctx.strokeStyle = isLight ? 'rgba(3, 105, 161, 0.14)' : 'rgba(56, 189, 248, 0.1)';
   ctx.lineWidth = 1;
-  for (let lon = -180; lon <= 180; lon += 30) {
+  for (let lon = -180; lon <= 180; lon += 20) {
     const x = ((lon + 180) / 360) * w;
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, h);
     ctx.stroke();
   }
-  for (let lat = -60; lat <= 60; lat += 30) {
+  for (let lat = -60; lat <= 60; lat += 20) {
     const y = ((90 - lat) / 180) * h;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.stroke();
   }
-  // Equator highlight
-  ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.28)' : 'rgba(56, 189, 248, 0.22)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isLight ? 'rgba(3, 105, 161, 0.28)' : 'rgba(56, 189, 248, 0.22)';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(0, h / 2);
   ctx.lineTo(w, h / 2);
   ctx.stroke();
 
-  // Draw continents
-  ctx.fillStyle = isLight ? '#f8fafc' : '#1b3b63';
+  // Landmasses
+  ctx.fillStyle = isLight ? '#f8fafc' : '#163254';
   ctx.strokeStyle = isLight ? '#0284c7' : '#38bdf8';
-  ctx.lineWidth = isLight ? 2.2 : 2.0;
+  ctx.lineWidth = isLight ? 2.2 : 1.9;
   ctx.lineJoin = 'round';
-
   for (const poly of WORLD_POLYGONS) {
     ctx.beginPath();
     poly.forEach(([lon, lat], idx) => {
@@ -151,14 +147,12 @@ function createEarthTexture(THREE, mode) {
     ctx.stroke();
   }
 
-  // Soft dot texture inside landmasses for cartographic richness
+  // Subtle stippled relief
   ctx.fillStyle = isLight ? 'rgba(14, 116, 144, 0.08)' : 'rgba(186, 230, 253, 0.06)';
-  for (let i = 0; i < 900; i += 1) {
+  for (let i = 0; i < 1000; i += 1) {
     const rx = (Math.sin(i * 12.9898) * 43758.5453) % 1;
     const ry = (Math.sin(i * 78.233) * 43758.5453) % 1;
-    const px = Math.abs(rx) * w;
-    const py = Math.abs(ry) * h;
-    ctx.fillRect(px, py, 3, 3);
+    ctx.fillRect(Math.abs(rx) * w, Math.abs(ry) * h, 2.5, 2.5);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -177,15 +171,14 @@ function createCloudTexture(THREE) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // Deterministic soft swirling cloud wisps
-  for (let i = 0; i < 110; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
     const sx = Math.abs((Math.sin(i * 91.7 + 1.3) * 10000) % 1) * w;
     const sy = Math.abs((Math.sin(i * 37.3 + 4.7) * 10000) % 1) * h;
-    const rx = 28 + Math.abs((Math.sin(i * 19.1) * 1000) % 1) * 75;
+    const rx = 26 + Math.abs((Math.sin(i * 19.1) * 1000) % 1) * 76;
     const ry = 8 + Math.abs((Math.sin(i * 53.9) * 1000) % 1) * 22;
     const grad = ctx.createRadialGradient(sx, sy, 2, sx, sy, rx);
     grad.addColorStop(0, 'rgba(255,255,255,0.34)');
-    grad.addColorStop(0.55, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.11)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.save();
     ctx.translate(sx, sy);
@@ -206,7 +199,6 @@ function createCloudTexture(THREE) {
 function getRealSunDirection(THREE) {
   const now = new Date();
   const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
-  // Subsolar longitude: 0° at 12:00 UTC, moving westward 15°/hour
   const sunLon = (12 - utcHours) * 15;
   const dayOfYear = Math.floor(
     (now - new Date(Date.UTC(now.getUTCFullYear(), 0, 0))) / 86400000
@@ -216,8 +208,7 @@ function getRealSunDirection(THREE) {
 }
 
 /**
- * Initializes the interactive Three.js 3D Globe widget.
- * Gracefully degrades if WebGL or Three.js CDN cannot load.
+ * Initializes the interactive Three.js 3D Weather Stage.
  */
 export async function createWeatherGlobe({
   container,
@@ -234,9 +225,9 @@ export async function createWeatherGlobe({
   try {
     THREE = await import('three');
   } catch (err) {
-    console.warn('Three.js could not be loaded; showing fallback message.', err);
+    console.warn('Three.js could not be loaded:', err);
     container.innerHTML =
-      '<div class="globe-fallback">3D Globe requires Three.js (WebGL). Check network access to enable interactive 3D view.</div>';
+      '<div class="globe-fallback">Interactive 3D Globe requires Three.js (WebGL). Check network access to enable 3D mode.</div>';
     return null;
   }
 
@@ -248,7 +239,7 @@ export async function createWeatherGlobe({
       powerPreference: 'high-performance',
     });
   } catch (err) {
-    console.warn('WebGL unavailable for 3D globe:', err);
+    console.warn('WebGL unavailable:', err);
     container.innerHTML =
       '<div class="globe-fallback">WebGL is unavailable in this browser session.</div>';
     return null;
@@ -261,18 +252,21 @@ export async function createWeatherGlobe({
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
 
-  // Spherical orbit camera state
   const camState = {
     lat: 26,
     lon: -30,
-    radius: 3.15,
+    radius: 3.0,
     targetLat: 26,
     targetLon: -30,
-    targetRadius: 3.15,
+    targetRadius: 3.0,
     velLat: 0,
     velLon: 0,
+    parallaxX: 0,
+    parallaxY: 0,
+    targetParallaxX: 0,
+    targetParallaxY: 0,
     autoRotate: !reducedMotion,
     isDragging: false,
     pointerDownPos: { x: 0, y: 0 },
@@ -280,39 +274,43 @@ export async function createWeatherGlobe({
     moved: false,
   };
 
-  // Lighting (solar directional + ambient + rim)
-  const ambientLight = new THREE.AmbientLight(0xffffff, initialMode === 'light' ? 1.55 : 0.9);
+  // Lighting
+  let currentMode = initialMode;
+  const ambientLight = new THREE.AmbientLight(0xffffff, currentMode === 'light' ? 1.65 : 0.95);
   scene.add(ambientLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfffbeb, initialMode === 'light' ? 1.15 : 1.45);
-  sunLight.position.copy(getRealSunDirection(THREE));
+  const sunDir = getRealSunDirection(THREE);
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, currentMode === 'light' ? 1.15 : 1.5);
+  sunLight.position.copy(sunDir);
   scene.add(sunLight);
 
-  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
   rimLight.position.set(-5, -2, -4);
   scene.add(rimLight);
 
-  // Globe group
+  const lightningLight = new THREE.PointLight(0xe0e7ff, 0, 8);
+  lightningLight.position.set(1.6, 1.4, 1.8);
+  scene.add(lightningLight);
+
+  // Globe Assembly
   const globeGroup = new THREE.Group();
   scene.add(globeGroup);
 
-  // Earth sphere
-  const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 48);
-  let currentMode = initialMode;
   const earthTextures = {
     dark: createEarthTexture(THREE, 'dark'),
     light: createEarthTexture(THREE, 'light'),
   };
+  const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 48);
   const earthMat = new THREE.MeshPhongMaterial({
     map: earthTextures[currentMode],
     specular: new THREE.Color(currentMode === 'light' ? 0x38bdf8 : 0x1e3a5f),
-    shininess: currentMode === 'light' ? 22 : 16,
+    shininess: currentMode === 'light' ? 24 : 18,
   });
   const earthMesh = new THREE.Mesh(earthGeo, earthMat);
   globeGroup.add(earthMesh);
 
-  // Translucent drifting cloud shell
-  const cloudGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.02, 48, 36);
+  // Drifting clouds
+  const cloudGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.022, 48, 36);
   const cloudMat = new THREE.MeshPhongMaterial({
     map: createCloudTexture(THREE),
     transparent: true,
@@ -322,11 +320,34 @@ export async function createWeatherGlobe({
   const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
   globeGroup.add(cloudMesh);
 
-  // Fresnel Atmospheric Glow Halo (custom GLSL shader)
-  const haloGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.13, 48, 36);
+  // Sculptural thin orbital telemetry ring around Earth
+  const orbitRingGeo = new THREE.TorusGeometry(GLOBE_RADIUS * 1.24, 0.0032, 12, 128);
+  const orbitRingMat = new THREE.MeshBasicMaterial({
+    color: currentMode === 'light' ? 0x0284c7 : 0x38bdf8,
+    transparent: true,
+    opacity: currentMode === 'light' ? 0.24 : 0.22,
+  });
+  const orbitRing = new THREE.Mesh(orbitRingGeo, orbitRingMat);
+  orbitRing.rotation.x = Math.PI * 0.42;
+  orbitRing.rotation.y = 0.25;
+  globeGroup.add(orbitRing);
+
+  // Distant celestial Sun / Moon orb
+  const celestialGeo = new THREE.SphereGeometry(0.11, 24, 24);
+  const celestialMat = new THREE.MeshBasicMaterial({
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const celestialOrb = new THREE.Mesh(celestialGeo, celestialMat);
+  celestialOrb.position.copy(sunDir.clone().normalize().multiplyScalar(2.15));
+  scene.add(celestialOrb);
+
+  // Fresnel Atmospheric Glow Halo
+  const haloGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.14, 48, 36);
   const haloUniforms = {
     uColor: { value: new THREE.Color(0x38bdf8) },
-    uIntensity: { value: currentMode === 'light' ? 0.48 : 0.72 },
+    uIntensity: { value: currentMode === 'light' ? 0.45 : 0.78 },
   };
   const haloMat = new THREE.ShaderMaterial({
     uniforms: haloUniforms,
@@ -358,12 +379,12 @@ export async function createWeatherGlobe({
   const haloMesh = new THREE.Mesh(haloGeo, haloMat);
   globeGroup.add(haloMesh);
 
-  // 3D Orbital Weather Particle Field
-  const PARTICLE_COUNT = 260;
+  // Volumetric 3D Weather Particle Field
+  const PARTICLE_COUNT = 340;
   const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
   const particleSeeds = [];
   for (let i = 0; i < PARTICLE_COUNT; i += 1) {
-    const r = 1.45 + Math.random() * 1.9;
+    const r = 1.4 + Math.random() * 2.4;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     particlePositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -373,17 +394,16 @@ export async function createWeatherGlobe({
       r,
       theta,
       phi,
-      speed: 0.001 + Math.random() * 0.0025,
-      drift: (Math.random() - 0.5) * 0.003,
+      speed: 0.0009 + Math.random() * 0.0024,
     });
   }
   const particleGeo = new THREE.BufferGeometry();
   particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
   const particleMat = new THREE.PointsMaterial({
     color: currentMode === 'light' ? 0x0284c7 : 0xbae6fd,
-    size: 0.032,
+    size: 0.03,
     transparent: true,
-    opacity: currentMode === 'light' ? 0.5 : 0.72,
+    opacity: currentMode === 'light' ? 0.45 : 0.72,
     depthWrite: false,
   });
   const weatherParticles = new THREE.Points(particleGeo, particleMat);
@@ -395,10 +415,10 @@ export async function createWeatherGlobe({
 
   const markerMap = new Map();
   const hitMeshes = [];
-  const pinGeo = new THREE.SphereGeometry(0.026, 16, 16);
-  const hitGeo = new THREE.SphereGeometry(0.072, 12, 12);
-  const ringGeo = new THREE.RingGeometry(0.034, 0.052, 24);
-  const beamGeo = new THREE.CylinderGeometry(0.004, 0.009, 0.18, 10);
+  const pinGeo = new THREE.SphereGeometry(0.027, 16, 16);
+  const hitGeo = new THREE.SphereGeometry(0.078, 12, 12);
+  const ringGeo = new THREE.RingGeometry(0.036, 0.056, 28);
+  const beamGeo = new THREE.CylinderGeometry(0.004, 0.01, 0.2, 10);
 
   for (const city of cities) {
     const surfacePos = latLonToVec3(THREE, city.lat, city.lon, GLOBE_RADIUS * 1.008);
@@ -408,14 +428,12 @@ export async function createWeatherGlobe({
     const pin = new THREE.Mesh(pinGeo, pinMat);
     pin.position.copy(surfacePos);
 
-    // Larger invisible hit target for easy clicking & hovering
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.position.copy(surfacePos);
     hit.userData = { cityId: city.id };
     hitMeshes.push(hit);
 
-    // Surface halo ring oriented tangent to globe
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
@@ -423,17 +441,16 @@ export async function createWeatherGlobe({
       opacity: 0.85,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.position.copy(latLonToVec3(THREE, city.lat, city.lon, GLOBE_RADIUS * 1.012));
+    ring.position.copy(latLonToVec3(THREE, city.lat, city.lon, GLOBE_RADIUS * 1.013));
     ring.lookAt(normal.clone().multiplyScalar(2));
 
-    // Active vertical light spire (visible on selected city)
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfbbf24,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
     });
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.copy(latLonToVec3(THREE, city.lat, city.lon, GLOBE_RADIUS + 0.09));
+    beam.position.copy(latLonToVec3(THREE, city.lat, city.lon, GLOBE_RADIUS + 0.1));
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
     beam.visible = false;
 
@@ -441,10 +458,13 @@ export async function createWeatherGlobe({
     markerMap.set(city.id, { city, pin, pinMat, hit, ring, ringMat, beam, beamMat, surfacePos });
   }
 
-  // Animated geodesic arc between previously selected city and new city
+  // Animated geodesic arc between capitals
   let activeArc = null;
+  let arcProgress = 1;
+  let arcTotalPts = 64;
   let selectedCityId = cities[0]?.id || null;
   let hoveredCityId = null;
+  let externalHoverId = null;
   let activeEffect = 'sun';
 
   function buildFlightArc(fromId, toId) {
@@ -462,17 +482,24 @@ export async function createWeatherGlobe({
     const p0 = fromM.surfacePos.clone();
     const p1 = toM.surfacePos.clone();
     const dist = p0.distanceTo(p1);
-    const mid = p0.clone().add(p1).multiplyScalar(0.5).normalize().multiplyScalar(GLOBE_RADIUS + 0.22 + dist * 0.2);
+    const mid = p0
+      .clone()
+      .add(p1)
+      .multiplyScalar(0.5)
+      .normalize()
+      .multiplyScalar(GLOBE_RADIUS + 0.24 + dist * 0.22);
 
     const curve = new THREE.QuadraticBezierCurve3(p0, mid, p1);
-    const pts = curve.getPoints(56);
+    const pts = curve.getPoints(arcTotalPts);
     const arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    arcGeo.setDrawRange(0, 2);
     const arcMat = new THREE.LineBasicMaterial({
       color: currentMode === 'light' ? 0x0284c7 : 0xfbbf24,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
     });
     activeArc = new THREE.Line(arcGeo, arcMat);
+    arcProgress = 0;
     globeGroup.add(activeArc);
   }
 
@@ -486,11 +513,10 @@ export async function createWeatherGlobe({
       buildFlightArc(prevId, cityId);
     }
 
-    // Update marker selection state
     for (const [id, m] of markerMap.entries()) {
       const isSel = id === cityId;
       m.beam.visible = isSel;
-      m.pin.scale.setScalar(isSel ? 1.55 : 1);
+      m.pin.scale.setScalar(isSel ? 1.6 : 1);
       m.ring.scale.setScalar(isSel ? 1.35 : 0.9);
     }
 
@@ -502,7 +528,7 @@ export async function createWeatherGlobe({
     }
   }
 
-  // Raycaster for interactive hover + click
+  // Raycaster + Pointer Interaction
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2(-10, -10);
 
@@ -529,8 +555,8 @@ export async function createWeatherGlobe({
       <div class="globe-tooltip__meta">${summary.temp} • ${summary.condition}</div>
       <div class="globe-tooltip__sub">${summary.country} • ${summary.time}</div>
     `;
-    const x = Math.min(Math.max(clientX - rect.left + 14, 12), rect.width - 185);
-    const y = Math.min(Math.max(clientY - rect.top - 12, 12), rect.height - 76);
+    const x = Math.min(Math.max(clientX - rect.left + 16, 12), rect.width - 190);
+    const y = Math.min(Math.max(clientY - rect.top - 14, 12), rect.height - 80);
     tooltipEl.style.left = `${x}px`;
     tooltipEl.style.top = `${y}px`;
     tooltipEl.hidden = false;
@@ -554,6 +580,10 @@ export async function createWeatherGlobe({
   dom.addEventListener('pointermove', (e) => {
     const rect = updatePointerNDC(e.clientX, e.clientY);
 
+    // Subtle global mouse parallax
+    camState.targetParallaxX = pointerNDC.x * 0.14;
+    camState.targetParallaxY = pointerNDC.y * 0.1;
+
     if (camState.isDragging) {
       const dx = e.clientX - camState.lastPointer.x;
       const dy = e.clientY - camState.lastPointer.y;
@@ -569,12 +599,10 @@ export async function createWeatherGlobe({
       return;
     }
 
-    // Hover raycast against 10 capital markers
     raycaster.setFromCamera(pointerNDC, camera);
     const hits = raycaster.intersectObjects(hitMeshes, false);
     if (hits.length > 0) {
-      const id = hits[0].object.userData.cityId;
-      hoveredCityId = id;
+      hoveredCityId = hits[0].object.userData.cityId;
       dom.style.cursor = 'pointer';
       updateTooltip(e.clientX, e.clientY, rect);
     } else {
@@ -606,6 +634,8 @@ export async function createWeatherGlobe({
 
   dom.addEventListener('pointerleave', () => {
     hoveredCityId = null;
+    camState.targetParallaxX = 0;
+    camState.targetParallaxY = 0;
     if (tooltipEl) tooltipEl.hidden = true;
   });
 
@@ -613,15 +643,14 @@ export async function createWeatherGlobe({
     'wheel',
     (e) => {
       e.preventDefault();
-      camState.targetRadius = Math.max(1.85, Math.min(4.6, camState.targetRadius + e.deltaY * 0.0018));
+      camState.targetRadius = Math.max(1.75, Math.min(4.6, camState.targetRadius + e.deltaY * 0.0018));
     },
     { passive: false }
   );
 
-  // Responsive resize observer
   function resize() {
-    const w = container.clientWidth || 400;
-    const h = container.clientHeight || 280;
+    const w = container.clientWidth || 420;
+    const h = container.clientHeight || 320;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
@@ -631,14 +660,12 @@ export async function createWeatherGlobe({
   ro.observe(container);
   resize();
 
-  // Shortest-angle delta helper for smooth longitude interpolation across ±180°
   function shortestAngleDelta(fromDeg, toDeg) {
     let diff = ((toDeg - fromDeg + 540) % 360) - 180;
     if (diff < -180) diff += 360;
     return diff;
   }
 
-  // Animation loop
   let rafId = null;
   let clockT = 0;
 
@@ -647,7 +674,7 @@ export async function createWeatherGlobe({
 
     if (!camState.isDragging) {
       if (camState.autoRotate && !reducedMotion) {
-        camState.targetLon += 0.1;
+        camState.targetLon += 0.095;
       } else {
         camState.targetLon += camState.velLon;
         camState.targetLat = Math.max(-75, Math.min(75, camState.targetLat + camState.velLat));
@@ -656,30 +683,48 @@ export async function createWeatherGlobe({
       }
     }
 
-    // Smoothly approach target spherical coords
-    camState.lat += (camState.targetLat - camState.lat) * 0.09;
-    camState.lon += shortestAngleDelta(camState.lon, camState.targetLon) * 0.09;
-    camState.radius += (camState.targetRadius - camState.radius) * 0.12;
+    camState.lat += (camState.targetLat - camState.lat) * 0.085;
+    camState.lon += shortestAngleDelta(camState.lon, camState.targetLon) * 0.085;
+    camState.radius += (camState.targetRadius - camState.radius) * 0.1;
+    camState.parallaxX += (camState.targetParallaxX - camState.parallaxX) * 0.06;
+    camState.parallaxY += (camState.targetParallaxY - camState.parallaxY) * 0.06;
 
     const camPos = latLonToVec3(THREE, camState.lat, camState.lon, camState.radius);
-    camera.position.copy(camPos);
+    camera.position.set(
+      camPos.x + camState.parallaxX,
+      camPos.y + camState.parallaxY,
+      camPos.z
+    );
     camera.lookAt(0, 0, 0);
 
-    // Subtle cloud drift & selected beacon pulse
+    // Animate geodesic flight arc draw-in
+    if (activeArc && arcProgress < 1) {
+      arcProgress = Math.min(1, arcProgress + 0.045);
+      activeArc.geometry.setDrawRange(0, Math.max(2, Math.floor(arcProgress * (arcTotalPts + 1))));
+    }
+
     if (!reducedMotion) {
       cloudMesh.rotation.y += 0.00055;
-      weatherParticles.rotation.y += activeEffect === 'storm' ? 0.0024 : 0.0008;
+      orbitRing.rotation.z += 0.0008;
+      weatherParticles.rotation.y += activeEffect === 'storm' ? 0.0026 : 0.00075;
+
+      // Subtle lightning flicker during storms
+      if (activeEffect === 'storm' && Math.random() > 0.985) {
+        lightningLight.intensity = 2.4;
+      } else {
+        lightningLight.intensity *= 0.84;
+      }
 
       const posArr = particleGeo.attributes.position.array;
       for (let i = 0; i < PARTICLE_COUNT; i += 1) {
         const s = particleSeeds[i];
         if (activeEffect === 'rain' || activeEffect === 'storm') {
-          posArr[i * 3 + 1] -= activeEffect === 'storm' ? 0.025 : 0.014;
-          if (posArr[i * 3 + 1] < -2.4) posArr[i * 3 + 1] = 2.4;
+          posArr[i * 3 + 1] -= activeEffect === 'storm' ? 0.026 : 0.015;
+          if (posArr[i * 3 + 1] < -2.6) posArr[i * 3 + 1] = 2.6;
         } else if (activeEffect === 'snow') {
-          posArr[i * 3 + 1] -= 0.005;
-          posArr[i * 3] += Math.sin(clockT + i) * 0.0015;
-          if (posArr[i * 3 + 1] < -2.4) posArr[i * 3 + 1] = 2.4;
+          posArr[i * 3 + 1] -= 0.0055;
+          posArr[i * 3] += Math.sin(clockT + i) * 0.0014;
+          if (posArr[i * 3 + 1] < -2.6) posArr[i * 3 + 1] = 2.6;
         } else {
           s.theta += s.speed;
           posArr[i * 3] = s.r * Math.sin(s.phi) * Math.cos(s.theta);
@@ -688,12 +733,22 @@ export async function createWeatherGlobe({
       }
       particleGeo.attributes.position.needsUpdate = true;
 
-      // Pulse selected city's surface ring
-      const sel = markerMap.get(selectedCityId);
-      if (sel) {
-        const pulse = 1.2 + Math.sin(clockT * 4.2) * 0.35;
-        sel.ring.scale.setScalar(pulse);
-        sel.ringMat.opacity = 0.5 + Math.sin(clockT * 4.2) * 0.35;
+      // Pulse selected city & highlighted city rings
+      for (const [id, m] of markerMap.entries()) {
+        if (id === selectedCityId) {
+          const pulse = 1.25 + Math.sin(clockT * 4.2) * 0.38;
+          m.ring.scale.setScalar(pulse);
+          m.ringMat.opacity = 0.55 + Math.sin(clockT * 4.2) * 0.35;
+        } else if (id === externalHoverId || id === hoveredCityId) {
+          const pulse = 1.45 + Math.sin(clockT * 7) * 0.25;
+          m.ring.scale.setScalar(pulse);
+          m.pin.scale.setScalar(1.4);
+          m.ringMat.opacity = 0.95;
+        } else {
+          m.ring.scale.setScalar(0.9);
+          m.pin.scale.setScalar(1.0);
+          m.ringMat.opacity = 0.7;
+        }
       }
     }
 
@@ -701,16 +756,22 @@ export async function createWeatherGlobe({
     rafId = requestAnimationFrame(animate);
   }
 
-  // Initial focus on first capital
   if (selectedCityId) {
     focusCity(selectedCityId, { animate: false, drawArc: false });
   }
   animate();
 
-  // Public API
   return {
     focusCity(cityId) {
       focusCity(cityId, { animate: true, drawArc: true });
+    },
+    highlightCity(cityId) {
+      externalHoverId = cityId || null;
+      if (cityId && markerMap.has(cityId) && !camState.isDragging) {
+        const entry = markerMap.get(cityId);
+        camState.targetLat = Math.max(-68, Math.min(68, entry.city.lat));
+        camState.targetLon = entry.city.lon;
+      }
     },
     updateWeatherData(weatherById) {
       for (const [id, marker] of markerMap.entries()) {
@@ -721,10 +782,11 @@ export async function createWeatherGlobe({
         marker.ringMat.color.setHex(hex);
       }
     },
-    setAtmosphere(theme, effect) {
+    setAtmosphere(theme, effect, isDay = true) {
       activeEffect = effect || 'sun';
       const isLight = currentMode === 'light';
-      haloUniforms.uColor.value.setHex(themeToHaloColor(theme, isLight));
+      haloUniforms.uColor.value.setHex(themeToHaloColor(theme));
+      celestialMat.color.setHex(isDay ? 0xfde047 : 0xc7d2fe);
 
       if (effect === 'rain' || effect === 'storm') {
         particleMat.color.setHex(isLight ? 0x2563eb : 0x93c5fd);
@@ -741,16 +803,25 @@ export async function createWeatherGlobe({
       const isLight = currentMode === 'light';
       earthMat.map = earthTextures[currentMode];
       earthMat.specular.setHex(isLight ? 0x38bdf8 : 0x1e3a5f);
-      earthMat.shininess = isLight ? 22 : 16;
+      earthMat.shininess = isLight ? 24 : 18;
       earthMat.needsUpdate = true;
 
-      ambientLight.intensity = isLight ? 1.55 : 0.9;
-      sunLight.intensity = isLight ? 1.15 : 1.45;
+      ambientLight.intensity = isLight ? 1.65 : 0.95;
+      sunLight.intensity = isLight ? 1.15 : 1.5;
       cloudMat.opacity = isLight ? 0.55 : 0.42;
-      haloUniforms.uIntensity.value = isLight ? 0.48 : 0.72;
-      particleMat.opacity = isLight ? 0.5 : 0.72;
+      orbitRingMat.color.setHex(isLight ? 0x0284c7 : 0x38bdf8);
+      orbitRingMat.opacity = isLight ? 0.24 : 0.22;
+      haloUniforms.uIntensity.value = isLight ? 0.45 : 0.78;
+      particleMat.opacity = isLight ? 0.45 : 0.72;
       if (activeArc) {
         activeArc.material.color.setHex(isLight ? 0x0284c7 : 0xfbbf24);
+      }
+    },
+    setViewPreset(preset) {
+      if (preset === 'explore') {
+        camState.targetRadius = 2.55;
+      } else {
+        camState.targetRadius = 3.0;
       }
     },
     toggleAutoRotate() {
@@ -761,15 +832,16 @@ export async function createWeatherGlobe({
       return camState.autoRotate;
     },
     zoomIn() {
-      camState.targetRadius = Math.max(1.85, camState.targetRadius - 0.42);
+      camState.targetRadius = Math.max(1.75, camState.targetRadius - 0.42);
     },
     zoomOut() {
       camState.targetRadius = Math.min(4.6, camState.targetRadius + 0.42);
     },
     resetView() {
-      camState.targetRadius = 3.15;
+      camState.targetRadius = 3.0;
       if (selectedCityId) focusCity(selectedCityId, { animate: true, drawArc: false });
     },
+    resize,
     destroy() {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
