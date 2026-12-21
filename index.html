@@ -9,8 +9,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
-<body data-theme="clear-day">
+<body data-theme="clear-day" data-mode="dark">
   <!-- Dynamic Ambient Atmosphere -->
   <div class="atmosphere" aria-hidden="true">
     <div class="atmosphere__glow atmosphere__glow--1"></div>
@@ -54,6 +61,22 @@
         <div class="segmented" role="group" aria-label="Temperature unit">
           <button type="button" class="segmented__btn is-active" id="unit-c-btn" aria-pressed="true">°C</button>
           <button type="button" class="segmented__btn" id="unit-f-btn" aria-pressed="false">°F</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Color theme mode">
+          <button type="button" class="segmented__btn segmented__btn--icon" id="mode-light-btn" aria-pressed="false" title="Switch to Light Mode (T)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.6" />
+              <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+            </svg>
+            <span>Light</span>
+          </button>
+          <button type="button" class="segmented__btn segmented__btn--icon is-active" id="mode-dark-btn" aria-pressed="true" title="Switch to Dark Mode (T)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.2 12.6A6.5 6.5 0 0 1 7.4 3.8a6.8 6.8 0 1 0 8.8 8.8Z" />
+            </svg>
+            <span>Dark</span>
+          </button>
         </div>
 
         <button type="button" class="icon-btn" id="refresh-btn" title="Refresh live weather now" aria-label="Refresh live weather">
@@ -132,6 +155,41 @@
             <div class="daylight-strip__item daylight-strip__item--right">
               <span class="daylight-strip__label">Sunset</span>
               <span class="daylight-strip__value" id="hero-sunset">--:--</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Interactive 3D Weather Globe (Three.js) -->
+        <article class="card section-card globe-card" id="globe-card">
+          <div class="section-header globe-header">
+            <div>
+              <h3 class="section-title">Interactive 3D Weather Globe</h3>
+              <p class="section-subtitle">Drag to orbit • Scroll to zoom • Click any glowing capital marker to fly there</p>
+            </div>
+            <div class="globe-controls" role="group" aria-label="3D Globe controls">
+              <button type="button" class="globe-ctrl-btn is-active" id="globe-spin-btn" aria-pressed="true" title="Toggle auto-rotation">
+                Auto-Spin
+              </button>
+              <button type="button" class="globe-ctrl-btn" id="globe-reset-btn" title="Center camera on selected capital">
+                Center
+              </button>
+              <button type="button" class="globe-ctrl-btn globe-ctrl-btn--sq" id="globe-zoom-in-btn" title="Zoom in" aria-label="Zoom in">+</button>
+              <button type="button" class="globe-ctrl-btn globe-ctrl-btn--sq" id="globe-zoom-out-btn" title="Zoom out" aria-label="Zoom out">−</button>
+              <button type="button" class="globe-ctrl-btn" id="globe-expand-btn" aria-pressed="false" title="Toggle expanded globe height">
+                Expand
+              </button>
+            </div>
+          </div>
+
+          <div class="globe-stage-wrap" id="globe-stage-wrap">
+            <div class="globe-stage" id="globe-stage" aria-label="Interactive 3D globe showing 10 world capitals"></div>
+            <div class="globe-tooltip" id="globe-tooltip" hidden></div>
+            <div class="globe-legend" aria-label="Marker temperature color legend">
+              <span class="globe-legend__item"><span class="globe-dot" style="background:#60a5fa"></span>Cold</span>
+              <span class="globe-legend__item"><span class="globe-dot" style="background:#38bdf8"></span>Cool</span>
+              <span class="globe-legend__item"><span class="globe-dot" style="background:#34d399"></span>Mild</span>
+              <span class="globe-legend__item"><span class="globe-dot" style="background:#fbbf24"></span>Warm</span>
+              <span class="globe-legend__item"><span class="globe-dot" style="background:#fb7185"></span>Hot</span>
             </div>
           </div>
         </article>
@@ -239,7 +297,7 @@
 
     <footer class="app-footer">
       <span>Live meteorological observations &amp; 10-day forecasts by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
-      <span>Auto-refreshes every 5 min • Press <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> to switch capitals</span>
+      <span>Auto-refreshes every 5 min • Press <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> for capitals • <kbd>T</kbd> for Light/Dark</span>
     </footer>
   </div>
 

@@ -19,8 +19,10 @@ A real-time weather dashboard and **10-day forecast** web app for **10 major wor
 - **10-day forecast**: Dual high/low temperature trend SVG chart and 10 expandable daily rows showing detailed wind, UV, precipitation, feels-like range, and sunrise/sunset.
 - **Next 24 hours**: Hourly temperature and precipitation probability outlook.
 - **All 10 Overview mode**: Side-by-side comparison grid with 10-day sparklines and sorting.
+- **Interactive 3D Weather Globe**: Powered by Three.js WebGL with drag-to-orbit, zoom, real-time solar lighting, 10 temperature-coded clickable capital beacons, hover tooltips, and animated geodesic flight arcs between cities.
+- **Light & Dark mode**: Full Light/Dark theme switching (persisted in `localStorage`, toggle via topbar or `T` key) synchronized across the UI, 10-day SVG chart, ambient particles, and 3D Earth texture.
 - **Dynamic atmosphere**: Ambient theme and weather particle backdrop shift to match the selected city's live weather and day/night cycle.
-- **Zero dependencies**: Pure HTML, CSS, and ES modules with `°C`/`°F` toggling and keyboard shortcuts (`1`–`9`, `0`).
+- **Zero build step**: Pure HTML, CSS, and ES modules with `°C`/`°F` toggling and keyboard shortcuts (`1`–`9`, `0`, `T`).
 
 ## Running Locally
 Serve the project folder with any static HTTP server (required for ES modules):

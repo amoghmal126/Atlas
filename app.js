@@ -13,13 +13,26 @@ import {
   uvCategory,
 } from './weatherData.js';
 import { renderWeatherIcon } from './icons.js';
+import { createWeatherGlobe } from './globe3d.js';
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+const MODE_STORAGE_KEY = 'atlas-weather-mode';
+
+function getInitialMode() {
+  try {
+    const saved = localStorage.getItem(MODE_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return 'dark';
+}
 
 const state = {
   weatherById: new Map(),
   selectedId: CAPITAL_CITIES[0].id,
   unit: 'C', // 'C' or 'F'
+  mode: getInitialMode(), // 'dark' or 'light'
   view: 'detail', // 'detail' or 'compare'
   filterQuery: '',
   compareSort: 'default',
@@ -27,6 +40,8 @@ const state = {
   lastUpdated: null,
   isLoading: false,
 };
+
+let weatherGlobe = null;
 
 /* DOM Elements */
 const el = {
@@ -36,10 +51,20 @@ const el = {
   viewCompareBtn: document.getElementById('view-compare-btn'),
   unitCBtn: document.getElementById('unit-c-btn'),
   unitFBtn: document.getElementById('unit-f-btn'),
+  modeLightBtn: document.getElementById('mode-light-btn'),
+  modeDarkBtn: document.getElementById('mode-dark-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
   errorBanner: document.getElementById('error-banner'),
   errorMessage: document.getElementById('error-message'),
   errorRetryBtn: document.getElementById('error-retry-btn'),
+
+  globeStage: document.getElementById('globe-stage'),
+  globeTooltip: document.getElementById('globe-tooltip'),
+  globeSpinBtn: document.getElementById('globe-spin-btn'),
+  globeResetBtn: document.getElementById('globe-reset-btn'),
+  globeZoomInBtn: document.getElementById('globe-zoom-in-btn'),
+  globeZoomOutBtn: document.getElementById('globe-zoom-out-btn'),
+  globeExpandBtn: document.getElementById('globe-expand-btn'),
 
   detailView: document.getElementById('detail-view'),
   compareView: document.getElementById('compare-view'),
@@ -169,9 +194,12 @@ function animateAtmosphere() {
   ctx.clearRect(0, 0, w, h);
 
   const mode = atmosphere.mode;
+  const isLight = state.mode === 'light';
   for (const p of atmosphere.particles) {
     if (mode === 'rain' || mode === 'storm') {
-      ctx.strokeStyle = `rgba(186, 230, 253, ${p.alpha})`;
+      ctx.strokeStyle = isLight
+        ? `rgba(37, 99, 235, ${p.alpha * 1.15})`
+        : `rgba(186, 230, 253, ${p.alpha})`;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -184,7 +212,9 @@ function animateAtmosphere() {
         p.x = Math.random() * (w + 40);
       }
     } else if (mode === 'snow') {
-      ctx.fillStyle = `rgba(241, 245, 249, ${p.alpha})`;
+      ctx.fillStyle = isLight
+        ? `rgba(2, 132, 199, ${p.alpha * 0.55})`
+        : `rgba(241, 245, 249, ${p.alpha})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
@@ -197,12 +227,16 @@ function animateAtmosphere() {
     } else if (mode === 'stars') {
       p.phase += p.speed;
       const alpha = 0.2 + ((Math.sin(p.phase) + 1) / 2) * 0.65;
-      ctx.fillStyle = `rgba(224, 231, 255, ${alpha})`;
+      ctx.fillStyle = isLight
+        ? `rgba(79, 70, 229, ${alpha * 0.45})`
+        : `rgba(224, 231, 255, ${alpha})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     } else if (mode === 'clouds' || mode === 'fog') {
-      ctx.fillStyle = `rgba(226, 232, 240, ${p.alpha})`;
+      ctx.fillStyle = isLight
+        ? `rgba(255, 255, 255, ${p.alpha * 4.5})`
+        : `rgba(226, 232, 240, ${p.alpha})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
@@ -318,9 +352,10 @@ function renderActiveCity() {
   const today = daily[0];
   const desc = describeWeatherCode(current.weatherCode, current.isDay);
 
-  // Update dynamic ambient theme & canvas
+  // Update dynamic ambient theme, canvas & 3D globe
   document.body.dataset.theme = desc.theme;
   setAtmosphereMode(desc.effect);
+  weatherGlobe?.setAtmosphere(desc.theme, desc.effect);
 
   // Hero section
   el.heroRegion.textContent = city.region;
@@ -442,10 +477,20 @@ function render10DayChart(daily) {
   }
   bandPath += ' Z';
 
+  const isLight = state.mode === 'light';
+  const guideStroke = isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255,255,255,0.07)';
+  const connectorStroke = isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255,255,255,0.12)';
+  const dotStroke = isLight ? '#ffffff' : '#0f172a';
+  const highStroke = isLight ? '#ea580c' : '#fb923c';
+  const lowStroke = isLight ? '#0284c7' : '#38bdf8';
+  const highTextFill = isLight ? '#c2410c' : '#fed7aa';
+  const lowTextFill = isLight ? '#0369a1' : '#bae6fd';
+  const dayTextFill = isLight ? '#475569' : '#94a3b8';
+
   const guides = [0, 0.5, 1]
     .map((t) => {
       const y = (padTop + t * plotH).toFixed(1);
-      return `<line x1="${padX}" y1="${y}" x2="${width - padX}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-dasharray="4 4"/>`;
+      return `<line x1="${padX}" y1="${y}" x2="${width - padX}" y2="${y}" stroke="${guideStroke}" stroke-dasharray="4 4"/>`;
     })
     .join('');
 
@@ -456,12 +501,12 @@ function render10DayChart(daily) {
       const dayLabel = formatShortWeekday(d.date, i);
       return `
         <g>
-          <line x1="${hp.x.toFixed(1)}" y1="${hp.y.toFixed(1)}" x2="${lp.x.toFixed(1)}" y2="${lp.y.toFixed(1)}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
-          <circle cx="${hp.x.toFixed(1)}" cy="${hp.y.toFixed(1)}" r="4" fill="#fb923c" stroke="#0f172a" stroke-width="1.6"/>
-          <text x="${hp.x.toFixed(1)}" y="${(hp.y - 10).toFixed(1)}" text-anchor="middle" fill="#fed7aa" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${hp.val}°</text>
-          <circle cx="${lp.x.toFixed(1)}" cy="${lp.y.toFixed(1)}" r="3.6" fill="#38bdf8" stroke="#0f172a" stroke-width="1.6"/>
-          <text x="${lp.x.toFixed(1)}" y="${(lp.y + 16).toFixed(1)}" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-family="JetBrains Mono, monospace">${lp.val}°</text>
-          <text x="${hp.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="Inter, sans-serif">${dayLabel}</text>
+          <line x1="${hp.x.toFixed(1)}" y1="${hp.y.toFixed(1)}" x2="${lp.x.toFixed(1)}" y2="${lp.y.toFixed(1)}" stroke="${connectorStroke}" stroke-width="1"/>
+          <circle cx="${hp.x.toFixed(1)}" cy="${hp.y.toFixed(1)}" r="4" fill="${highStroke}" stroke="${dotStroke}" stroke-width="1.6"/>
+          <text x="${hp.x.toFixed(1)}" y="${(hp.y - 10).toFixed(1)}" text-anchor="middle" fill="${highTextFill}" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">${hp.val}°</text>
+          <circle cx="${lp.x.toFixed(1)}" cy="${lp.y.toFixed(1)}" r="3.6" fill="${lowStroke}" stroke="${dotStroke}" stroke-width="1.6"/>
+          <text x="${lp.x.toFixed(1)}" y="${(lp.y + 16).toFixed(1)}" text-anchor="middle" fill="${lowTextFill}" font-size="10.5" font-family="JetBrains Mono, monospace">${lp.val}°</text>
+          <text x="${hp.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" fill="${dayTextFill}" font-size="11" font-family="Inter, sans-serif">${dayLabel}</text>
         </g>`;
     })
     .join('');
@@ -470,14 +515,14 @@ function render10DayChart(daily) {
     <svg class="trend-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="10-day high and low temperature trend">
       <defs>
         <linearGradient id="tempBand" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#fb923c" stop-opacity="0.22"/>
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.08"/>
+          <stop offset="0%" stop-color="${highStroke}" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="${lowStroke}" stop-opacity="0.08"/>
         </linearGradient>
       </defs>
       ${guides}
       <path d="${bandPath}" fill="url(#tempBand)"/>
-      <path d="${highPath}" fill="none" stroke="#fb923c" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="${lowPath}" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="${highPath}" fill="none" stroke="${highStroke}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="${lowPath}" fill="none" stroke="${lowStroke}" stroke-width="2.4" stroke-linecap="round"/>
       ${labelsAndDots}
     </svg>`;
 }
@@ -699,6 +744,7 @@ async function loadLiveWeather() {
     });
     setStatus('live', `Live • ${stamp}`);
     el.errorBanner.hidden = true;
+    weatherGlobe?.updateWeatherData(state.weatherById);
     renderAll();
   } catch (err) {
     console.error('Weather fetch failed:', err);
@@ -735,19 +781,76 @@ function setUnit(unit) {
   renderAll();
 }
 
-function selectCity(cityId) {
+function setMode(mode, { persist = true } = {}) {
+  const next = mode === 'light' ? 'light' : 'dark';
+  state.mode = next;
+  document.body.dataset.mode = next;
+  el.modeLightBtn.classList.toggle('is-active', next === 'light');
+  el.modeLightBtn.setAttribute('aria-pressed', String(next === 'light'));
+  el.modeDarkBtn.classList.toggle('is-active', next === 'dark');
+  el.modeDarkBtn.setAttribute('aria-pressed', String(next === 'dark'));
+
+  if (persist) {
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  weatherGlobe?.setMode(next);
+  const active = state.weatherById.get(state.selectedId);
+  if (active) {
+    const desc = describeWeatherCode(active.current.weatherCode, active.current.isDay);
+    weatherGlobe?.setAtmosphere(desc.theme, desc.effect);
+    render10DayChart(active.daily);
+  }
+}
+
+function selectCity(cityId, { fromGlobe = false } = {}) {
   if (!state.weatherById.has(cityId)) return;
   state.selectedId = cityId;
   renderCapitalsList();
   renderActiveCity();
+  if (!fromGlobe) {
+    weatherGlobe?.focusCity(cityId);
+  }
 }
 
 el.viewDetailBtn.addEventListener('click', () => setView('detail'));
 el.viewCompareBtn.addEventListener('click', () => setView('compare'));
 el.unitCBtn.addEventListener('click', () => setUnit('C'));
 el.unitFBtn.addEventListener('click', () => setUnit('F'));
+el.modeLightBtn.addEventListener('click', () => setMode('light'));
+el.modeDarkBtn.addEventListener('click', () => setMode('dark'));
 el.refreshBtn.addEventListener('click', () => loadLiveWeather());
 el.errorRetryBtn.addEventListener('click', () => loadLiveWeather());
+
+el.globeSpinBtn?.addEventListener('click', () => {
+  if (!weatherGlobe) return;
+  const spinning = weatherGlobe.toggleAutoRotate();
+  el.globeSpinBtn.classList.toggle('is-active', spinning);
+  el.globeSpinBtn.setAttribute('aria-pressed', String(spinning));
+});
+
+el.globeResetBtn?.addEventListener('click', () => {
+  weatherGlobe?.resetView();
+});
+
+el.globeZoomInBtn?.addEventListener('click', () => {
+  weatherGlobe?.zoomIn();
+});
+
+el.globeZoomOutBtn?.addEventListener('click', () => {
+  weatherGlobe?.zoomOut();
+});
+
+el.globeExpandBtn?.addEventListener('click', () => {
+  const expanded = el.globeStage.classList.toggle('is-expanded');
+  el.globeExpandBtn.classList.toggle('is-active', expanded);
+  el.globeExpandBtn.setAttribute('aria-pressed', String(expanded));
+  el.globeExpandBtn.textContent = expanded ? 'Collapse' : 'Expand';
+});
 
 el.cityFilter.addEventListener('input', (e) => {
   state.filterQuery = e.target.value;
@@ -800,9 +903,13 @@ el.compareGrid.addEventListener('keydown', (e) => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
-// Keyboard shortcuts: 1-9 and 0 select capitals 1-10
+// Keyboard shortcuts: 1-9 and 0 select capitals 1-10, T toggles Light/Dark mode
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+    return;
+  }
+  if (e.key === 't' || e.key === 'T') {
+    setMode(state.mode === 'dark' ? 'light' : 'dark');
     return;
   }
   if (e.key >= '1' && e.key <= '9') {
@@ -822,9 +929,64 @@ window.addEventListener('resize', resizeCanvas);
 /* ==========================================================================
    Bootstrap
    ========================================================================== */
+async function initGlobe() {
+  weatherGlobe = await createWeatherGlobe({
+    container: el.globeStage,
+    tooltipEl: el.globeTooltip,
+    cities: CAPITAL_CITIES,
+    initialMode: state.mode,
+    onSelectCity: (cityId) => {
+      selectCity(cityId, { fromGlobe: true });
+      if (state.view !== 'detail') setView('detail');
+    },
+    onAutoRotateChange: (spinning) => {
+      el.globeSpinBtn?.classList.toggle('is-active', spinning);
+      el.globeSpinBtn?.setAttribute('aria-pressed', String(spinning));
+    },
+    getCitySummary: (cityId) => {
+      const city = CAPITAL_CITIES.find((c) => c.id === cityId);
+      if (!city) return null;
+      const data = state.weatherById.get(cityId);
+      if (!data) {
+        return {
+          name: city.name,
+          country: city.country,
+          temp: '--°',
+          condition: 'Loading…',
+          time: formatCityClock(city.timezone),
+        };
+      }
+      const desc = describeWeatherCode(data.current.weatherCode, data.current.isDay);
+      return {
+        name: city.name,
+        country: city.country,
+        temp: formatTemp(data.current.tempC, state.unit, true),
+        condition: desc.label,
+        time: formatCityClock(data.timezone),
+      };
+    },
+  });
+
+  if (weatherGlobe) {
+    if (state.weatherById.size > 0) {
+      weatherGlobe.updateWeatherData(state.weatherById);
+    }
+    const active = state.weatherById.get(state.selectedId);
+    if (active) {
+      const desc = describeWeatherCode(active.current.weatherCode, active.current.isDay);
+      weatherGlobe.setAtmosphere(desc.theme, desc.effect);
+    }
+    const spinning = weatherGlobe.isAutoRotating();
+    el.globeSpinBtn?.classList.toggle('is-active', spinning);
+    el.globeSpinBtn?.setAttribute('aria-pressed', String(spinning));
+  }
+}
+
+setMode(state.mode, { persist: false });
 resizeCanvas();
 animateAtmosphere();
 renderCapitalsList();
+initGlobe();
 loadLiveWeather();
 setInterval(updateLiveClocks, 1000);
 setInterval(loadLiveWeather, AUTO_REFRESH_MS);
