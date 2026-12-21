@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas Weather — Real-Time World Capitals &amp; 10-Day Forecast</title>
+  <meta name="description" content="Real-time weather conditions and 10-day forecasts for 10 major world capital cities powered by live meteorological data." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="clear-day">
+  <!-- Dynamic Ambient Atmosphere -->
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere__glow atmosphere__glow--1"></div>
+    <div class="atmosphere__glow atmosphere__glow--2"></div>
+    <canvas id="weather-canvas" class="atmosphere__canvas"></canvas>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="11" stroke="currentColor" stroke-width="1.8" opacity="0.45"/>
+            <ellipse cx="14" cy="14" rx="5.5" ry="11" stroke="currentColor" stroke-width="1.6" opacity="0.7"/>
+            <path d="M3.5 14H24.5" stroke="currentColor" stroke-width="1.6" opacity="0.7"/>
+            <circle cx="19.5" cy="8.5" r="3.2" fill="#FBBF24"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand__title">Atlas Weather</h1>
+          <p class="brand__subtitle">10 World Capitals • Live Telemetry &amp; 10-Day Forecast</p>
+        </div>
+      </div>
+
+      <div class="topbar__controls">
+        <div class="live-status" id="live-status" title="Live data from Open-Meteo">
+          <span class="live-dot" id="live-dot"></span>
+          <span id="last-updated">Connecting…</span>
+        </div>
+
+        <div class="segmented" role="tablist" aria-label="View mode">
+          <button type="button" class="segmented__btn is-active" id="view-detail-btn" role="tab" aria-selected="true">
+            City Focus
+          </button>
+          <button type="button" class="segmented__btn" id="view-compare-btn" role="tab" aria-selected="false">
+            All 10 Overview
+          </button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Temperature unit">
+          <button type="button" class="segmented__btn is-active" id="unit-c-btn" aria-pressed="true">°C</button>
+          <button type="button" class="segmented__btn" id="unit-f-btn" aria-pressed="false">°F</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="refresh-btn" title="Refresh live weather now" aria-label="Refresh live weather">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16.5 10a6.5 6.5 0 1 1-1.7-4.38" />
+            <path d="M16.5 3.5v3.2h-3.2" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Error Banner (hidden by default) -->
+    <div class="error-banner" id="error-banner" role="alert" hidden>
+      <span id="error-message">Unable to fetch live weather data.</span>
+      <button type="button" class="error-banner__retry" id="error-retry-btn">Retry</button>
+    </div>
+
+    <!-- Detail View (Sidebar + Active Capital Dashboard) -->
+    <main class="workspace" id="detail-view">
+      <!-- Left Rail: 10 Major Capitals -->
+      <aside class="capitals-rail" aria-label="Major World Capital Cities">
+        <div class="rail-header">
+          <h2 class="rail-header__title">World Capitals</h2>
+          <span class="rail-header__count">10 Live</span>
+        </div>
+        <div class="rail-search">
+          <svg class="rail-search__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="9" cy="9" r="6" />
+            <path d="M13.5 13.5L17 17" stroke-linecap="round" />
+          </svg>
+          <input type="search" id="city-filter" class="rail-search__input" placeholder="Filter capitals or countries…" aria-label="Filter capital cities" />
+        </div>
+        <ul class="capitals-list" id="capitals-list" role="listbox" aria-label="Select a capital city">
+          <!-- Populated dynamically -->
+        </ul>
+      </aside>
+
+      <!-- Right Panel: Active Capital Real-Time & 10-Day Forecast -->
+      <section class="detail-panel" id="detail-panel" aria-live="polite">
+        <!-- Hero Card -->
+        <article class="card hero-card" id="hero-card">
+          <div class="hero-card__top">
+            <div class="hero-location">
+              <div class="hero-badges">
+                <span class="badge badge--region" id="hero-region">—</span>
+                <span class="badge badge--cycle" id="hero-cycle">—</span>
+              </div>
+              <h2 class="hero-city" id="hero-city">Loading…</h2>
+              <p class="hero-country" id="hero-country">—</p>
+              <p class="hero-clock" id="hero-clock">--:--:--</p>
+            </div>
+
+            <div class="hero-reading">
+              <div class="hero-icon" id="hero-icon" aria-hidden="true"></div>
+              <div class="hero-temp-wrap">
+                <div class="hero-temp" id="hero-temp">--°</div>
+                <div class="hero-condition" id="hero-condition">Fetching live telemetry…</div>
+                <div class="hero-meta" id="hero-meta">Feels like --° • H: --° • L: --°</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Daylight Progress Bar -->
+          <div class="daylight-strip" id="daylight-strip">
+            <div class="daylight-strip__item">
+              <span class="daylight-strip__label">Sunrise</span>
+              <span class="daylight-strip__value" id="hero-sunrise">--:--</span>
+            </div>
+            <div class="daylight-arc-wrap" aria-hidden="true">
+              <div class="daylight-track">
+                <div class="daylight-fill" id="daylight-fill"></div>
+                <div class="daylight-sun" id="daylight-sun"></div>
+              </div>
+              <span class="daylight-duration" id="daylight-duration">—</span>
+            </div>
+            <div class="daylight-strip__item daylight-strip__item--right">
+              <span class="daylight-strip__label">Sunset</span>
+              <span class="daylight-strip__value" id="hero-sunset">--:--</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Real-Time Telemetry Metrics -->
+        <div class="metrics-grid" id="metrics-grid">
+          <article class="card metric-card">
+            <span class="metric-card__label">Humidity</span>
+            <strong class="metric-card__value" id="metric-humidity">--%</strong>
+            <span class="metric-card__sub" id="metric-humidity-sub">—</span>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-card__label">Wind</span>
+            <div class="metric-wind-row">
+              <strong class="metric-card__value" id="metric-wind">--</strong>
+              <span class="wind-compass" id="metric-wind-arrow" aria-hidden="true">↑</span>
+            </div>
+            <span class="metric-card__sub" id="metric-wind-sub">—</span>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-card__label">Pressure</span>
+            <strong class="metric-card__value" id="metric-pressure">-- hPa</strong>
+            <span class="metric-card__sub" id="metric-pressure-sub">—</span>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-card__label">UV Index (Max)</span>
+            <strong class="metric-card__value" id="metric-uv">--</strong>
+            <span class="metric-card__sub" id="metric-uv-sub">—</span>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-card__label">Cloud Cover</span>
+            <strong class="metric-card__value" id="metric-clouds">--%</strong>
+            <span class="metric-card__sub" id="metric-clouds-sub">—</span>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-card__label">Precipitation</span>
+            <strong class="metric-card__value" id="metric-precip">-- mm</strong>
+            <span class="metric-card__sub" id="metric-precip-sub">—</span>
+          </article>
+        </div>
+
+        <!-- Next 24 Hours Strip -->
+        <article class="card section-card">
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">Next 24 Hours</h3>
+              <p class="section-subtitle">Hourly local temperature &amp; precipitation outlook</p>
+            </div>
+          </div>
+          <div class="hourly-strip" id="hourly-strip">
+            <!-- Populated dynamically -->
+          </div>
+        </article>
+
+        <!-- 10-Day Forecast Section -->
+        <article class="card section-card forecast-card">
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">10-Day Forecast</h3>
+              <p class="section-subtitle" id="forecast-subtitle">Daily highs, lows, precipitation &amp; expandable details</p>
+            </div>
+            <div class="chart-legend" aria-hidden="true">
+              <span class="legend-item"><span class="legend-swatch legend-swatch--high"></span>High</span>
+              <span class="legend-item"><span class="legend-swatch legend-swatch--low"></span>Low</span>
+            </div>
+          </div>
+
+          <!-- 10-Day Temperature Trend Chart -->
+          <div class="trend-chart-wrap" id="trend-chart-wrap">
+            <!-- SVG Chart populated dynamically -->
+          </div>
+
+          <!-- 10-Day Interactive Rows -->
+          <div class="forecast-list" id="forecast-list">
+            <!-- Populated dynamically -->
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- All 10 Capitals Comparison View -->
+    <main class="compare-view" id="compare-view" hidden>
+      <div class="compare-toolbar">
+        <div>
+          <h2 class="section-title">Global Capitals Live Board</h2>
+          <p class="section-subtitle">Real-time side-by-side conditions &amp; 10-day temperature outlook across all 10 capitals</p>
+        </div>
+        <div class="sort-group">
+          <label for="compare-sort" class="sort-label">Sort by</label>
+          <select id="compare-sort" class="sort-select">
+            <option value="default">Featured Order</option>
+            <option value="temp-desc">Warmest First</option>
+            <option value="temp-asc">Coldest First</option>
+            <option value="wind-desc">Windiest First</option>
+            <option value="humidity-desc">Most Humid First</option>
+            <option value="name-asc">Alphabetical (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="compare-grid" id="compare-grid">
+        <!-- Populated dynamically -->
+      </div>
+    </main>
+
+    <footer class="app-footer">
+      <span>Live meteorological observations &amp; 10-day forecasts by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
+      <span>Auto-refreshes every 5 min • Press <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> to switch capitals</span>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
